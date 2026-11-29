@@ -112,7 +112,7 @@
             echo "cert_changed"
           no_log: true
           register: synology_cert_result
-          changed_when: synology_cert_result.stdout is search('\bcert_changed\b')
+          changed_when: synology_cert_result.stdout is search('\\bcert_changed\\b')
           loop:
             - content: "{{ cert_only }}"
               dest: "/usr/syno/etc/certificate/system/default/cert.pem"
@@ -189,16 +189,16 @@
             echo "cert_changed"
           no_log: true
           register: octoprint_cert_result
-          changed_when: octoprint_cert_result.stdout is search('\bcert_changed\b')
+          changed_when: octoprint_cert_result.stdout is search('\\bcert_changed\\b')
 
         - name: Update HAProxy config
           ansible.builtin.raw: |
-            if grep -qF "        bind :443 v4v6 ssl crt /etc/ssl/{{ cert_filename }}" /etc/haproxy/haproxy.cfg; then
+            if grep -qF "        bind :443 ssl crt /etc/ssl/{{ cert_filename }}" /etc/haproxy/haproxy.cfg; then
               echo "cert_unchanged"
               exit 0
             fi
             sudo cp /etc/haproxy/haproxy.cfg /etc/haproxy/haproxy.cfg.bak
-            sudo sed -i 's|^        bind :443.*|        bind :443 v4v6 ssl crt /etc/ssl/{{ cert_filename }}|' \
+            sudo sed -i 's|^        bind :443.*|        bind :443 ssl crt /etc/ssl/{{ cert_filename }}|' \
               /etc/haproxy/haproxy.cfg
             if sudo haproxy -f /etc/haproxy/haproxy.cfg -c > /dev/null 2>&1; then
               echo "cert_changed"
@@ -208,7 +208,7 @@
               exit 1
             fi
           register: octoprint_config_result
-          changed_when: octoprint_config_result.stdout is search('\bcert_changed\b')
+          changed_when: octoprint_config_result.stdout is search('\\bcert_changed\\b')
           failed_when: "'validation_failed' in octoprint_config_result.stdout"
 
         - name: Restart HAProxy
