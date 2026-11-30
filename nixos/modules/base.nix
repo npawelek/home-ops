@@ -1,4 +1,4 @@
-{ lib, pkgs, inputs, ... }:
+{ lib, pkgs, ... }:
 {
   nixpkgs.config.allowUnfreePredicate =
     pkg:
@@ -33,12 +33,6 @@
 
   hardware.cpu.intel.updateMicrocode = true;
   hardware.enableRedistributableFirmware = true;
-  # See the nixpkgs-firmware input in flake.nix.
-  nixpkgs.overlays = [
-    (final: prev: {
-      linux-firmware = inputs.nixpkgs-firmware.legacyPackages.${prev.stdenv.hostPlatform.system}.linux-firmware;
-    })
-  ];
   zramSwap.enable = true;
 
   networking.networkmanager.enable = true;
