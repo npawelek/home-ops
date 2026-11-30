@@ -28,7 +28,7 @@
     };
     # linux-firmware 20260916 (DMUB 0x0A004B00). 20261019 causes pageflip
     # stalls on the RX 9070 XT with two displays. Drop once a newer one is fixed.
-    nixpkgs-firmware.url = "github:NixOS/nixpkgs/f08165cc7ec25ad452e67b109de747a606e9bfca";
+    nixpkgs-firmware.url = "github:NixOS/nixpkgs/e98ac0be9d2bcf81568ae55df87e028549242042";
   };
 
   outputs = inputs@{ nixpkgs, disko, sops-nix, home-manager, ... }: {
