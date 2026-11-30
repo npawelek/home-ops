@@ -7,7 +7,7 @@ herdr = "0.9.5"
 hk = "2.14.0"
 jq = "1.8.2"
 rg = "16.0.0"
-rust = "1.100.0"
+rust = "1.100.1"
 "aqua:controlplaneio-fluxcd/flux-operator" = "0.63.1"
 "github:bdellegrazie/git-credential-github-app" = "0.4.6"
 
