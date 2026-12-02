@@ -28,7 +28,7 @@ spec:
           containers:
             - name: backup-gc
               # yamllint disable-line rule:line-length
-              image: docker.io/alpine/k8s:1.36.5@sha256:094adf64cdc4827377cdbe7ea5747472ce115f9fbc64a4e35970ec66777f9a00
+              image: docker.io/alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
               command: ["bash", "/scripts/longhorn/backup-gc.sh"]
               env:
                 - name: HOME
