@@ -44,12 +44,15 @@ JOBS = {}
 JOBS_LOCK = threading.Lock()
 CURRENT = threading.local()
 DEFAULT_ACTOR = "webhook"
+LOG_DEBUG = os.environ.get("LOG_LEVEL", "info").strip().lower() == "debug"
 
 
 def log(msg, level="INFO"):
+  job = getattr(CURRENT, "job", None)
+  if level == "DEBUG" and not (LOG_DEBUG or (job and job.get("verbose"))):
+    return
   line = f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} {level} {msg}"
   print(line, flush=True)
-  job = getattr(CURRENT, "job", None)
   if job is not None and len(job["lines"]) < MAX_JOB_LINES:
     job["lines"].append(line)
 
@@ -71,6 +74,34 @@ def summary(stats, order):
   stats = dict(stats)
   parts = [f"{stats.pop(k)} {k}" for k in order if k in stats] + [f"{v} {k}" for k, v in sorted(stats.items())]
   return ", ".join(parts) or "nothing in scope"
+
+
+def failure_text(f):
+  when = f"next try {f['next_at']}" if f["next_at"] else "not retried"
+  source = f"{f['source']} " if f["source"] else ""
+  return f"{source}{f['reason']}: {f['message']} (attempt {f['attempts']}, first {f['first_at']}, {when})"
+
+
+class Tally:
+  def __init__(self, module, verbose=False):
+    self.module = module
+    self.level = "INFO" if verbose else "DEBUG"
+    self.stats, self.whys = {}, {}
+
+  def count(self, outcome):
+    self.stats[outcome] = self.stats.get(outcome, 0) + 1
+
+  def note(self, label, outcome, why, detail=None, level=None):
+    whys = self.whys.setdefault(outcome, {})
+    whys[why] = whys.get(why, 0) + 1
+    log(f"{self.module}: {label}: {outcome}, {why}" + (f" ({detail})" if detail else ""), level or self.level)
+    return outcome
+
+  def finish(self, verb, order, dry_run):
+    log(f"{self.module}: {verb} finished: {summary(self.stats, order)}" + (" (DRY_RUN)" if dry_run else ""))
+    for outcome in [k for k in order if k in self.whys] + sorted(set(self.whys) - set(order)):
+      whys = sorted(self.whys[outcome].items(), key=lambda x: (-x[1], x[0]))
+      log(f"{self.module}: {outcome}: " + ", ".join(f"{n} {why}" for why, n in whys))
 
 
 def load_config() -> dict:
@@ -291,7 +322,7 @@ class Store:
   def prune(self, module, key, sources):
     marks = ",".join("?" * len(sources))
     with self.lock:
-      self.db.execute(f"DELETE FROM failures WHERE module = ? AND key = ? AND source NOT IN ({marks})", (module, key, *sources))
+      self.db.execute(f"DELETE FROM failures WHERE module = ? AND key = ? AND source NOT IN ({marks})", (module, key, *sources))  # noqa: S608
 
   def succeed(self, module, key, source=None):
     with self.lock:
@@ -307,12 +338,12 @@ class Store:
   def counts(self, module):
     with self.lock:
       files = self.db.execute("SELECT count(*) FROM files WHERE module = ?", (module,)).fetchone()[0]
-      reasons = dict(self.db.execute(f"SELECT reason, count(*) FROM failures WHERE module = ? AND {UNSERVED} GROUP BY reason", (module,)).fetchall())
+      reasons = dict(self.db.execute(f"SELECT reason, count(*) FROM failures WHERE module = ? AND {UNSERVED} GROUP BY reason", (module,)).fetchall())  # noqa: S608
     return files, reasons
 
   def attention(self):
     with self.lock:
-      cur = self.db.execute(f"SELECT * FROM failures WHERE {UNSERVED} ORDER BY last_at DESC")
+      cur = self.db.execute(f"SELECT * FROM failures WHERE {UNSERVED} ORDER BY last_at DESC")  # noqa: S608
       cols = [c[0] for c in cur.description]
       return [dict(zip(cols, row)) for row in cur.fetchall()]
 
@@ -430,9 +461,9 @@ class Module:
     raise NotImplementedError
 
 
-def new_job(module, kind, by, dry_run, key=None):
+def new_job(module, kind, by, dry_run, key=None, verbose=False):
   job = {
-    "id": os.urandom(4).hex(), "module": module.name, "kind": kind, "key": key, "by": by, "dry_run": dry_run,
+    "id": os.urandom(4).hex(), "module": module.name, "kind": kind, "key": key, "by": by, "dry_run": dry_run, "verbose": verbose,
     "status": "queued", "queued_at": now(), "started_at": None, "finished_at": None, "lines": [],
   }
   with JOBS_LOCK:
@@ -446,7 +477,8 @@ def run_job(module, job):
   jid, kind, by, dry_run, key = job["id"], job["kind"], job["by"], job["dry_run"], job.get("key")
   job["status"], job["started_at"] = "running", now()
   CURRENT.job = job
-  log(f"job={jid} {kind} started by={by} module={module.name}" + (f" key={key}" if key else "") + (" (DRY_RUN)" if dry_run else ""))
+  log(f"job={jid} {kind} started by={by} module={module.name}" + (f" key={key}" if key else "") + (" (DRY_RUN)" if dry_run else "")
+      + (" (verbose)" if job.get("verbose") else ""))
   try:
     if kind == "reconcile":
       module.reconcile(dry_run=dry_run)
@@ -503,7 +535,7 @@ def daily(module):
     log(f"{module.name}: next reconcile at {time.strftime('%Y-%m-%d %H:%M %Z', time.localtime(at))}")
     time.sleep(max(0, at - time.time()))
     log(f"{module.name}: daily reconcile started")
-    run_job(module, new_job(module, "reconcile", "daily", module.dry_run()))
+    run_job(module, new_job(module, "reconcile", "daily", module.dry_run(), verbose=True))
 
 
 def item_type(iid):
@@ -681,18 +713,20 @@ def serve(modules):
         m.store.event(m.name, k, "retry", f"{n} failures due now", self.user)
         log(f"retry: {m.name} {k} by={self.user}: {n} failures due now")
         return self.reply(200, {"ok": True, "due": n})
-      if self.q.get("dry_run", "false") not in ("true", "false"):
-        return self.fail(400, "dry_run must be true or false")
+      for flag in ("dry_run", "verbose"):
+        if self.q.get(flag, "false") not in ("true", "false"):
+          return self.fail(400, f"{flag} must be true or false")
       key = None
       if kind == "reevaluate":
         key = self.key(m, self.q.get("key"))
         if not key:
           return
       forced = env_bool("DRY_RUN") if kind == "rebuild" else m.dry_run()
-      job = new_job(m, kind, self.user, self.q.get("dry_run") == "true" or forced, key)
-      log(f"{kind} received 202 job={job['id']} by={self.user} module={m.name}" + (f" key={key}" if key else "") + (" (DRY_RUN)" if job["dry_run"] else ""))
+      job = new_job(m, kind, self.user, self.q.get("dry_run") == "true" or forced, key, self.q.get("verbose") == "true")
+      log(f"{kind} received 202 job={job['id']} by={self.user} module={m.name}" + (f" key={key}" if key else "") + (" (DRY_RUN)" if job["dry_run"] else "")
+          + (" (verbose)" if job["verbose"] else ""))
       m.queue.put(job)
-      self.reply(202, {"job": job["id"], "queued": kind, "module": m.name, "dry_run": job["dry_run"]})
+      self.reply(202, {"job": job["id"], "queued": kind, "module": m.name, "dry_run": job["dry_run"], "verbose": job["verbose"]})
 
     def webhook(self):
       raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
@@ -717,7 +751,7 @@ def serve(modules):
     def log_message(self, fmt, *args):
       pass
 
-  server = http.server.ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), Handler)
+  server = http.server.ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), Handler)  # noqa: S104
   log(f"serving on :{server.server_port} (dry_run={env_bool('DRY_RUN')}, modules={names})")
   threading.Thread(target=server.serve_forever, daemon=True).start()
   for m in modules.values():

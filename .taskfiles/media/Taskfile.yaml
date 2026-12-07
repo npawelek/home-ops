@@ -11,11 +11,13 @@ tasks:
       - which kubectl
 
   collections-reconcile:
-    desc: Queue a full collections reconcile in the running service [DRY_RUN=true to preview]
+    desc: Queue a full collections reconcile in the running service [DRY_RUN=true to preview] [VERBOSE=true]
     cmds:
       - task: _helpers-job
         vars:
-          REQ: '/reconcile?module=collections{{if .DRY_RUN}}&dry_run={{.DRY_RUN}}{{end}}'
+          REQ: >-
+            /reconcile?module=collections{{if .DRY_RUN}}&dry_run={{.DRY_RUN}}{{end}}
+            {{- if .VERBOSE}}&verbose={{.VERBOSE}}{{end}}
 
   collections-reevaluate:
     desc: Queue a re-classify of one film in the running service [TMDB=required] [DRY_RUN=true to preview]
@@ -27,13 +29,15 @@ tasks:
           REQ: '/reevaluate?module=collections&key={{.TMDB}}{{if .DRY_RUN}}&dry_run={{.DRY_RUN}}{{end}}'
 
   helpers-reconcile:
-    desc: Queue a full reconcile of one jellyfin-helpers module [MODULE=required] [DRY_RUN=true to preview]
+    desc: Queue a full reconcile of one jellyfin-helpers module [MODULE=required] [DRY_RUN=true] [VERBOSE=true]
     requires:
       vars: [MODULE]
     cmds:
       - task: _helpers-job
         vars:
-          REQ: '/reconcile?module={{.MODULE}}{{if .DRY_RUN}}&dry_run={{.DRY_RUN}}{{end}}'
+          REQ: >-
+            /reconcile?module={{.MODULE}}{{if .DRY_RUN}}&dry_run={{.DRY_RUN}}{{end}}
+            {{- if .VERBOSE}}&verbose={{.VERBOSE}}{{end}}
 
   _helpers-job:
     internal: true

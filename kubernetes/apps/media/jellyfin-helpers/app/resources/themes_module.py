@@ -1,3 +1,4 @@
+import functools
 import hashlib
 import os
 import re
@@ -5,7 +6,7 @@ import time
 import urllib.error
 import urllib.request
 
-from core import Arr, Jellyfin, Module, actor, env_bool, load_config, log, parse_time, summary
+from core import PERMANENT, RECHECK, Arr, Jellyfin, Module, Tally, actor, env_bool, failure_text, load_config, log, now, parse_time
 
 THEME = "theme.mp3"
 TMP = ".theme.mp3.jellyfin-helpers.tmp"
@@ -32,7 +33,7 @@ def fetch(url, etag=None, method="GET"):
 
 
 def md5(path):
-  h = hashlib.md5()
+  h = hashlib.md5(usedforsecurity=False)
   with open(path, "rb") as f:
     for chunk in iter(lambda: f.read(1 << 20), b""):
       h.update(chunk)
@@ -101,32 +102,32 @@ class ThemesModule(Module):
       series = [s for s in scope.series if only is None or str(s["tvdbId"]) == only]
       if only is not None and not series:
         raise SystemExit(f"no series with TVDB id {only} in the theme libraries")
-      stats = {}
+      t = Tally(self.name, verbose=only is not None)
       for s in series:
         try:
-          outcome = self.process(scope, s, cfg, dry_run)
+          outcome = self.process(scope, s, cfg, dry_run, t)
         except OSError as e:
           log(f"themes: {series_label(s)}: {e}", "WARNING")
           outcome = "error"
-        stats[outcome] = stats.get(outcome, 0) + 1
+        t.count(outcome)
       order = ("downloaded", "replaced", "would download", "would replace", "would recheck", "unchanged",
                "user theme", "skipped", "no folder")
-      log(f"themes: reconcile finished: {summary(stats, order)}" + (" (DRY_RUN)" if dry_run else ""))
+      t.finish("reconcile", order, dry_run)
 
   def rebuild(self, dry_run=False):
     with self.lock:
       cfg = self.config()
       scope = Scope(cfg, self.name)
-      stats = {}
+      t = Tally(self.name)
       for s in scope.series:
         try:
           outcome = self.adopt(s, cfg, dry_run)
         except OSError as e:
           log(f"themes: {series_label(s)}: {e}", "WARNING")
           outcome = "error"
-        stats[outcome] = stats.get(outcome, 0) + 1
+        t.count(outcome)
       order = ("adopted", "would adopt", "already owned", "differs from source", "not on server", "no theme", "skipped", "no folder")
-      log(f"themes: rebuild finished: {summary(stats, order)}" + (" (DRY_RUN)" if dry_run else ""))
+      t.finish("rebuild", order, dry_run)
 
   def adopt(self, s, cfg, dry_run):
     key = str(s["tvdbId"])
@@ -161,14 +162,15 @@ class ThemesModule(Module):
     log(f"themes: adopted {series_label(s)} {path}")
     return "adopted"
 
-  def process(self, scope, s, cfg, dry_run):
+  def process(self, scope, s, cfg, dry_run, t):
     key = str(s["tvdbId"])
     folder = s["path"].rstrip("/")
+    note = functools.partial(t.note, series_label(s))
     o = cfg["overrides"].get(key) or {}
     if o.get("action") == "skip":
-      return "skipped"
+      return note("skipped", "skip override", o.get("note"))
     if not os.path.isdir(folder):
-      return "no folder"
+      return note("no folder", "folder missing", folder, "INFO")
     path = os.path.join(folder, THEME)
     tmp = os.path.join(folder, TMP)
     if os.path.exists(tmp) and not dry_run:
@@ -178,21 +180,25 @@ class ThemesModule(Module):
       self.store.disown(self.name, path)
     others = [n for n in user_themes(folder) if not (mine and n == THEME)]
     if others:
-      if dry_run:
-        log(f"themes: {series_label(s)} has user theme {', '.join(others)}")
-      return "user theme"
+      return note("user theme", "user's own theme kept", ", ".join(others), "INFO" if dry_run else None)
     if mine and o.get("action") == "keep":
-      return "unchanged"
+      return note("unchanged", "keep override", mine["source"])
     source = o["url"] if o.get("action") == "url" else cfg["url_template"].format(tvdbId=key)
     etag = None
     if mine and mine["source"] == source:
-      if time.time() - (parse_time(mine["checked_at"]) or 0) < cfg["recheck_days"] * 86400:
-        return "unchanged"
+      due = (parse_time(mine["checked_at"]) or 0) + cfg["recheck_days"] * 86400
+      if time.time() < due:
+        return note("unchanged", "checked recently", f"last {mine['checked_at']}, next {now(due)}")
       etag, verb = mine["etag"], "recheck"
     else:
       verb = "replace" if mine else "download"
     if not self.store.should_try(self.name, key, source):
-      return self.store.failure(self.name, key, source)["reason"]
+      f = self.store.failure(self.name, key, source)
+      if f["reason"] in PERMANENT:
+        return note(f["reason"], "not retried", failure_text(f))
+      if f["reason"] in RECHECK:
+        return note(f["reason"], "waiting for recheck", failure_text(f))
+      return note(f["reason"], "backing off, not tried this run", failure_text(f), "INFO")
     if dry_run:
       if verb != "recheck":
         log(f"themes: would {verb} {series_label(s)} from {source} (DRY_RUN)")
@@ -203,12 +209,12 @@ class ThemesModule(Module):
       return self.failed(s, key, source, "network", str(e))
     if status == 304:
       self.store.checked(self.name, path)
-      return "unchanged"
+      return note("unchanged", "source not modified", "HTTP 304")
     ctype = headers.get("Content-Type", "")
     if status != 200 or not ctype.startswith("audio/") or not body:
       if verb == "recheck":
         self.store.checked(self.name, path)
-        return "unchanged"
+        return note("unchanged", "recheck failed, keeps current", f"HTTP {status}" if status != 200 else f"not audio ({ctype or 'no type'})")
       reason = "not_found" if status == 404 else "network" if status == 429 or status >= 500 else "other"
       return self.failed(s, key, source, reason, f"HTTP {status}" if status != 200 else f"not audio ({ctype or 'no type'}, {len(body)} bytes)")
     with open(tmp, "wb") as f:

@@ -1,10 +1,11 @@
+import functools
 import os
 import re
 import shutil
 import subprocess
 import time
 
-from core import PERMANENT, RECHECK, Arr, Jellyfin, Module, actor, env_bool, load_config, log, summary
+from core import PERMANENT, RECHECK, Arr, Jellyfin, Module, Tally, actor, env_bool, failure_text, load_config, log, summary
 
 SCRATCH = os.environ.get("SCRATCH_DIR", "/scratch")
 TRAILER = "trailer.mkv"
@@ -149,17 +150,17 @@ class TrailersModule(Module):
       raise SystemExit(f"no movie with TMDB id {only}" + (" and a file" if with_file else "") + " in the trailers Radarr instances")
     return movies
 
-  def each(self, movies, fn, verb, order, dry_run):
-    stats = {}
+  def each(self, movies, fn, verb, order, dry_run, verbose=False):
+    t = Tally(self.name, verbose)
     for m in movies:
       try:
-        outcome = fn(m)
+        outcome = fn(m, t)
       except (OSError, subprocess.SubprocessError) as e:
         log(f"trailers: {movie_label(m)}: {e}", "WARNING")
         outcome = "error"
       if outcome:
-        stats[outcome] = stats.get(outcome, 0) + 1
-    log(f"trailers: {verb} finished: {summary(stats, order)}" + (" (DRY_RUN)" if dry_run else ""))
+        t.count(outcome)
+    t.finish(verb, order, dry_run)
 
   def run(self, dry_run, only=None, iid=None):
     with self.lock:
@@ -170,16 +171,17 @@ class TrailersModule(Module):
         lib.ids[movies[0]["path"].rstrip("/")] = iid
       order = ("downloaded", "replaced", "would download", "would replace", "unchanged", "owned after migration",
                "replace after migration", "user trailer", "skipped", "no folder")
-      self.each(movies, lambda m: self.process(lib, m, cfg, dry_run), "reconcile", order, dry_run)
+      self.each(movies, lambda m, t: self.process(lib, m, cfg, dry_run, t), "reconcile", order, dry_run, verbose=only is not None)
 
-  def process(self, lib, m, cfg, dry_run):
+  def process(self, lib, m, cfg, dry_run, t):
     key = str(m["tmdbId"])
     folder = m["path"].rstrip("/")
+    note = functools.partial(t.note, movie_label(m))
     o = cfg["overrides"].get(key) or {}
     if o.get("action") == "skip":
-      return "skipped"
+      return note("skipped", "skip override", o.get("note"))
     if not os.path.isdir(folder):
-      return "no folder"
+      return note("no folder", "folder missing", folder, "INFO")
     tmp = os.path.join(folder, TMP)
     if os.path.exists(tmp) and not dry_run:
       os.remove(tmp)
@@ -193,34 +195,40 @@ class TrailersModule(Module):
     users = [os.path.basename(p) for p in others if not legacy_id(p)]
     cands = candidates(m, o, lib.remote.get(key, []))
     if users:
-      if dry_run:
-        log(f"trailers: {movie_label(m)} has user trailer {', '.join(users)}")
-      return "user trailer"
+      return note("user trailer", "user's own trailer kept", ", ".join(users), "INFO" if dry_run else None)
     legacy = [legacy_id(p) for p in others]
     if legacy:
       if not cands or cands[0] in legacy or o.get("action") == "keep":
-        return "owned after migration"
-      if dry_run:
-        log(f"trailers: {movie_label(m)} would try {cands[0]} before keeping [{', '.join(legacy)}] after migration")
-      return "replace after migration"
-    if mine and (o.get("action") == "keep" or not cands):
-      return "unchanged"
+        return note("owned after migration", "old trailer awaiting migrate", ", ".join(legacy))
+      return note("replace after migration", "better source than old trailer", f"would try {cands[0]} before keeping {', '.join(legacy)}",
+                  "INFO" if dry_run else None)
+    current = self.store.owned(self.name, mine[0]) if mine else None
+    if current and o.get("action") == "keep":
+      return note("unchanged", "keep override", f"YouTube {current['source']}")
+    if current and not cands:
+      return note("unchanged", "no source, keeps current", f"YouTube {current['source']}")
     if not cands:
+      failure = self.store.failure(self.name, key, "")
       if not dry_run and self.store.should_try(self.name, key, ""):
         self.failed(m, key, "", "no_source", f"no YouTube trailer in {m['_radarr']} or Jellyfin")
-      return "no_source"
+      return note("no_source", "no YouTube link in Radarr or Jellyfin, looked again this run",
+                  f"{m['_radarr']}, since {failure['first_at']}" if failure else m["_radarr"])
     if not dry_run:
       self.store.prune(self.name, key, cands)
-    current = self.store.owned(self.name, mine[0]) if mine else None
-    verb = "replace" if mine else "download"
-    reason = None
+    verb = "replace" if current else "download"
+    reason, passed = None, []
     for yid in cands:
       if current and current["source"] == yid:
-        return "unchanged"
+        if not passed:
+          return note("unchanged", "best source", f"YouTube {yid}")
+        return note("unchanged", "better source unavailable", f"keeps {yid}; " + "; ".join(passed))
       failure = self.store.failure(self.name, key, yid)
       if failure and not self.store.should_try(self.name, key, yid):
         if failure["reason"] not in PERMANENT + RECHECK:
-          return "unchanged" if current else failure["reason"]
+          if current:
+            return note("unchanged", "better source backing off", f"keeps {current['source']}; {failure_text(failure)}")
+          return note(failure["reason"], "backing off, not tried this run", failure_text(failure), "INFO")
+        passed.append(failure_text(failure))
         reason = reason or failure["reason"]
         continue
       if dry_run:
@@ -230,9 +238,14 @@ class TrailersModule(Module):
       if outcome in ("downloaded", "replaced"):
         return outcome
       if outcome not in PERMANENT + RECHECK:
-        return "unchanged" if current else outcome
+        if current:
+          return note("unchanged", "better source backing off", f"keeps {current['source']}; {yid} {outcome} this run")
+        return note(outcome, "failed this run, backing off", yid)
+      passed.append(f"{yid} {outcome} this run")
       reason = reason or outcome
-    return "unchanged" if current else reason
+    if current:
+      return note("unchanged", "better source unavailable", f"keeps {current['source']}; " + "; ".join(passed))
+    return note(reason, "every source failed", "; ".join(passed))
 
   def download(self, lib, m, key, folder, wanted, mine, verb):
     work = os.path.join(SCRATCH, key)
@@ -296,7 +309,7 @@ class TrailersModule(Module):
     with self.lock:
       lib = Library(self.config())
       order = ("adopted", "would adopt", "already owned", "awaiting migration", "no tag", "no trailer", "no folder")
-      self.each(self.movies(lib, None, with_file=False), lambda m: self.adopt(m, dry_run), "rebuild", order, dry_run)
+      self.each(self.movies(lib, None, with_file=False), lambda m, t: self.adopt(m, dry_run), "rebuild", order, dry_run)
 
   def adopt(self, m, dry_run):
     key = str(m["tmdbId"])

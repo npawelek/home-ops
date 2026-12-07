@@ -69,6 +69,7 @@
   pre { background: var(--code); border-radius: 6px; padding: 10px; margin: 6px 0 10px; max-height: 420px; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
   pre .WARNING { color: var(--warn); }
   pre .ERROR { color: var(--bad); }
+  pre .DEBUG { color: var(--muted); }
   .results { display: grid; gap: 4px; margin-top: 8px; }
   .detail { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
   form.override { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 4px; }
@@ -149,11 +150,11 @@ const when = (t) => (t || "").slice(5, 16).replace("T", " ");
 const total = (obj) => Object.values(obj || {}).reduce((a, b) => a + b, 0);
 const reasonRank = (r) => (REASON_ORDER.includes(r) ? REASON_ORDER.indexOf(r) : REASON_ORDER.length);
 
-async function startJob(kind, module, key, dryRun) {
+async function startJob(kind, module, key, dryRun, verbose) {
   const what = `${kind} ${module}${key ? " " + key : ""}`;
   if (!dryRun && !confirm(`Run ${what} for real? Changes will be applied.`)) return;
   try {
-    const r = await api("POST", `/${kind}?` + qs({ module, key, dry_run: dryRun ? "true" : "false" }));
+    const r = await api("POST", `/${kind}?` + qs({ module, key, dry_run: dryRun ? "true" : "false", verbose: verbose ? "true" : "false" }));
     state.open.add(r.job);
     toast(`Queued ${what}${r.dry_run ? " (dry run)" : ""}`);
     await loadJobs();
@@ -174,7 +175,7 @@ function lastRun(m) {
 
 function actions(m) {
   return h("div", { class: "row" },
-    h("button", { onclick: () => startJob("reconcile", m.name, null, true) }, "Dry run"),
+    h("button", { onclick: () => startJob("reconcile", m.name, null, true, true), title: "Preview, with the decision for every item" }, "Dry run"),
     h("button", { class: "primary", onclick: () => startJob("reconcile", m.name, null, false), disabled: m.dry_run || null,
       title: m.dry_run ? "This module is in dry run; turn it off in the config to apply changes" : null }, "Reconcile"),
     m.rebuildable ? [
@@ -192,12 +193,13 @@ function jobSummary(j, showModule) {
     h("span", { class: "pill " + j.status }, j.status),
     h("b", {}, [showModule ? j.module : null, j.kind, j.key].filter(Boolean).join(" ")),
     j.dry_run ? h("span", { class: "pill" }, "dry run") : null,
+    j.verbose ? h("span", { class: "pill" }, "verbose") : null,
     h("span", { class: "muted" }, `by ${j.by} · ${when(j.started_at || j.queued_at)}`));
 }
 
 function renderLines(lines) {
   return h("pre", {}, lines.length ? lines.map((l) => {
-    const level = (l.match(/^\S+ (WARNING|ERROR) /) || [])[1];
+    const level = (l.match(/^\S+ (WARNING|ERROR|DEBUG) /) || [])[1];
     return h("span", { class: level || null }, l + "\n");
   }) : "No output yet.");
 }

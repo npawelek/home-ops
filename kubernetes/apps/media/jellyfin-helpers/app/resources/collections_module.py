@@ -731,9 +731,20 @@ def classify_all(state, model):
   decisions = {}
   todo = sorted(state.films.values(), key=lambda f: f.facts["title"] or "")
   for i, film in enumerate(todo, 1):
-    decisions[film.tmdb] = classify(film, state.cfg, model)
+    d = decisions[film.tmdb] = classify(film, state.cfg, model)
+    log(f"{film_ref(state, film)}: " + "; ".join(d.verdicts[c].text(c) for c in CATEGORIES), "DEBUG")
     if i % 200 == 0 or i == len(todo):
       log(f"classified {i}/{len(todo)} (model calls so far: {model.calls})")
+  for cat in CATEGORIES:
+    counts = {}
+    for d in decisions.values():
+      v = d.verdicts[cat]
+      by = counts.setdefault({True: "yes", False: "no", None: "unclear"}[v.value], {})
+      by[v.source] = by.get(v.source, 0) + 1
+    parts = [f"{sum(by.values())} {word} (" + ", ".join(f"{n} {src}" for src, n in sorted(by.items(), key=lambda x: (-x[1], x[0]))) + ")"
+             for word in ("yes", "no", "unclear") if (by := counts.get(word))]
+    log(f"classified {cat}: " + (", ".join(parts) or "no films"))
+  log(f"model: {model.calls} calls, {model.hits} cached answers used, {model.failures} failed")
   return decisions
 
 
