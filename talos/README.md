@@ -61,11 +61,20 @@ mapping. Patches target those documents:
 - Which format TOPF generates follows each node's running Talos version, not
   `talosVersion` in `topf.yaml`. Upgrade the OS first, then change config.
 
-Three things stay in the v1alpha1 document on purpose: `machine.certSANs`
+Four things stay in the v1alpha1 document on purpose: `machine.certSANs`
 (`all/03-cert-sans.yaml`, never deprecated), `machine.logging`
 (`all/15-machine-logging.yaml.tpl`, because `KmsgLogConfig` has no `extraTags` for the
-hostname tag), and `cluster.etcd` (`control-plane/01-etcd.yaml`, no replacement
+hostname tag), `machine.udev` (`worker/02-nfs-read-ahead.yaml`, no `UdevRuleConfig`
+document in 1.14), and `cluster.etcd` (`control-plane/01-etcd.yaml`, no replacement
 document yet).
+
+`worker/02-nfs-read-ahead.yaml` raises read-ahead on workers to 16 MiB for anonymous
+backing devices (`0:*`: NFS and other network or FUSE filesystems) as each is created.
+Since Linux 5.4 NFS defaults to 128 KB, which held one sequential read from the NAS at
+about 25 MB/s; with 16 MiB it reached about 248 MB/s. The rule acts on new mounts only;
+an NFS export already mounted keeps its value until every mount of it is gone, or until
+the rule is re-run with `echo add > /sys/class/bdi/<dev>/uevent` from a privileged debug
+pod.
 
 ## Operational Gotchas
 

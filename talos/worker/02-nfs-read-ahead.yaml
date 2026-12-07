@@ -1,0 +1,5 @@
+---
+machine:
+  udev:
+    rules:
+      - SUBSYSTEM=="bdi", ACTION=="add", KERNEL=="0:*", ATTR{read_ahead_kb}="16384"
