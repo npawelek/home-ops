@@ -81,7 +81,7 @@ spec:
                 cpu: 10m
                 memory: 64Mi
               limits:
-                memory: 384Mi
+                memory: 1Gi
     defaultPodOptions:
       terminationGracePeriodSeconds: 5
       securityContext:
@@ -153,6 +153,11 @@ spec:
         existingClaim: racknas-media
         globalMounts:
           - path: /library
+      scratch:
+        type: emptyDir
+        sizeLimit: 1Gi
+        globalMounts:
+          - path: /scratch
       tmp:
         type: emptyDir
         globalMounts:

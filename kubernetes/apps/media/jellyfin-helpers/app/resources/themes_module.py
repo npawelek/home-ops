@@ -5,7 +5,7 @@ import time
 import urllib.error
 import urllib.request
 
-from core import Arr, Jellyfin, Module, actor, env_bool, load_config, log, parse_time
+from core import Arr, Jellyfin, Module, actor, env_bool, load_config, log, parse_time, summary
 
 THEME = "theme.mp3"
 TMP = ".theme.mp3.jellyfin-helpers.tmp"
@@ -37,12 +37,6 @@ def md5(path):
     for chunk in iter(lambda: f.read(1 << 20), b""):
       h.update(chunk)
   return h.hexdigest()
-
-
-def summary(stats, order):
-  stats = dict(stats)
-  parts = [f"{stats.pop(k)} {k}" for k in order if k in stats] + [f"{v} {k}" for k, v in sorted(stats.items())]
-  return ", ".join(parts) or "nothing in scope"
 
 
 def user_themes(folder):

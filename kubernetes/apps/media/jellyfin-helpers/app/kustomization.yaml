@@ -14,6 +14,7 @@ configMapGenerator:
       - ./resources/core.py
       - ./resources/collections_module.py
       - ./resources/themes_module.py
+      - ./resources/trailers_module.py
       - ./resources/admin.html
     options:
       annotations:

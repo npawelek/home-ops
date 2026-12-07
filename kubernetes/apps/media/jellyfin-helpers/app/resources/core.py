@@ -34,6 +34,7 @@ CREATE TABLE failures (module TEXT, key TEXT, source TEXT, reason TEXT, message 
 PERMANENT = ("age_restricted", "private", "no_source")
 RECHECK = ("unavailable", "geo_blocked", "not_found")
 RECHECK_SECONDS = 30 * 86400
+UNSERVED = "NOT EXISTS (SELECT 1 FROM files WHERE files.module = failures.module AND files.key = failures.key)"
 BACKOFF_SECONDS = (3600, 6 * 3600, 24 * 3600, 72 * 3600, 7 * 86400)
 WEBHOOK_RETRIES = 5
 WEBHOOK_RETRY_SECONDS = 30
@@ -64,6 +65,12 @@ def now(at=None):
 
 def parse_time(text):
   return datetime.datetime.strptime(text, "%Y-%m-%dT%H:%M:%S%z").timestamp() if text else None
+
+
+def summary(stats, order):
+  stats = dict(stats)
+  parts = [f"{stats.pop(k)} {k}" for k in order if k in stats] + [f"{v} {k}" for k, v in sorted(stats.items())]
+  return ", ".join(parts) or "nothing in scope"
 
 
 def load_config() -> dict:
@@ -252,10 +259,11 @@ class Store:
     with self.lock:
       self.db.execute("DELETE FROM files WHERE module = ? AND path = ?", (module, path))
 
-  def fail(self, module, key, source, reason, message):
+  def fail(self, module, key, source, reason, message, exclusive=True):
     t = time.time()
     with self.lock:
-      self.db.execute("DELETE FROM failures WHERE module = ? AND key = ? AND source != ?", (module, key, source))
+      if exclusive:
+        self.db.execute("DELETE FROM failures WHERE module = ? AND key = ? AND source != ?", (module, key, source))
       row = self.db.execute("SELECT attempts, first_at FROM failures WHERE module = ? AND key = ? AND source = ?", (module, key, source)).fetchone()
       attempts = (row[0] if row else 0) + 1
       if reason in PERMANENT:
@@ -280,9 +288,17 @@ class Store:
     rows = self.rows("SELECT * FROM failures WHERE module = ? AND key = ? AND source = ?", (module, key, source))
     return rows[0] if rows else None
 
-  def succeed(self, module, key):
+  def prune(self, module, key, sources):
+    marks = ",".join("?" * len(sources))
     with self.lock:
-      self.db.execute("DELETE FROM failures WHERE module = ? AND key = ?", (module, key))
+      self.db.execute(f"DELETE FROM failures WHERE module = ? AND key = ? AND source NOT IN ({marks})", (module, key, *sources))
+
+  def succeed(self, module, key, source=None):
+    with self.lock:
+      if source is None:
+        self.db.execute("DELETE FROM failures WHERE module = ? AND key = ?", (module, key))
+      else:
+        self.db.execute("DELETE FROM failures WHERE module = ? AND key = ? AND source IN (?, '')", (module, key, source))
 
   def last_event(self, module, action):
     rows = self.rows("SELECT at, detail, actor FROM events WHERE module = ? AND action = ? ORDER BY id DESC LIMIT 1", (module, action))
@@ -291,12 +307,12 @@ class Store:
   def counts(self, module):
     with self.lock:
       files = self.db.execute("SELECT count(*) FROM files WHERE module = ?", (module,)).fetchone()[0]
-      reasons = dict(self.db.execute("SELECT reason, count(*) FROM failures WHERE module = ? GROUP BY reason", (module,)).fetchall())
+      reasons = dict(self.db.execute(f"SELECT reason, count(*) FROM failures WHERE module = ? AND {UNSERVED} GROUP BY reason", (module,)).fetchall())
     return files, reasons
 
   def attention(self):
     with self.lock:
-      cur = self.db.execute("SELECT * FROM failures ORDER BY last_at DESC")
+      cur = self.db.execute(f"SELECT * FROM failures WHERE {UNSERVED} ORDER BY last_at DESC")
       cols = [c[0] for c in cur.description]
       return [dict(zip(cols, row)) for row in cur.fetchall()]
 
