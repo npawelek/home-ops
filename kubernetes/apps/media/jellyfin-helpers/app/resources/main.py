@@ -3,8 +3,9 @@ import argparse
 
 import core
 from collections_module import CollectionsModule
+from themes_module import ThemesModule
 
-MODULES = {m.name: m for m in (CollectionsModule,)}
+MODULES = {m.name: m for m in (CollectionsModule, ThemesModule)}
 
 
 def build():
@@ -19,7 +20,8 @@ def main():
   p = argparse.ArgumentParser(description="Jellyfin helper modules")
   p.add_argument("target", help="serve, or a module name: " + ", ".join(MODULES))
   p.add_argument("command", nargs="?", help="module command, e.g. report, reconcile, reevaluate")
-  p.add_argument("--key", help="item key for reevaluate (collections: TMDB id)")
+  p.add_argument("--key", help="item key (collections: TMDB id, themes: TVDB id)")
+  p.add_argument("--apply", action="store_true", help="themes: change files; without it the command is a dry run")
   p.add_argument("--no-model", action="store_true", help="collections: skip Ollama calls; unclear films stay unclassified")
   args = p.parse_args()
   modules = build()
@@ -29,7 +31,8 @@ def main():
     p.error(f"unknown or disabled module {args.target!r}; enabled: {', '.join(modules) or 'none'}")
   if not args.command:
     p.error("a module command is required")
-  modules[args.target].cli(args.command, key=args.key, no_model=args.no_model)
+  core.DEFAULT_ACTOR = "cli"
+  modules[args.target].cli(args.command, key=args.key, no_model=args.no_model, apply=args.apply)
 
 
 if __name__ == "__main__":

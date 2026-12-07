@@ -6,14 +6,15 @@ resources:
   - ./networkpolicy.yaml
   - ./pvc.yaml
   - ./secrets.sops.yaml
+  - ./config.sops.yaml
 configMapGenerator:
   - name: jellyfin-helpers-app
     files:
       - ./resources/main.py
       - ./resources/core.py
       - ./resources/collections_module.py
+      - ./resources/themes_module.py
       - ./resources/admin.html
-      - ./resources/config.json
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled

@@ -1,4 +1,6 @@
 import copy
+import datetime
+import hashlib
 import html
 import http.server
 import json
@@ -29,6 +31,10 @@ CREATE INDEX events_item ON events (module, key);
 CREATE TABLE failures (module TEXT, key TEXT, source TEXT, reason TEXT, message TEXT, first_at TEXT, last_at TEXT,
                        attempts INTEGER, next_at TEXT, PRIMARY KEY (module, key, source));
 """
+PERMANENT = ("age_restricted", "private", "no_source")
+RECHECK = ("unavailable", "geo_blocked", "not_found")
+RECHECK_SECONDS = 30 * 86400
+BACKOFF_SECONDS = (3600, 6 * 3600, 24 * 3600, 72 * 3600, 7 * 86400)
 WEBHOOK_RETRIES = 5
 WEBHOOK_RETRY_SECONDS = 30
 MAX_JOBS = 50
@@ -36,6 +42,7 @@ MAX_JOB_LINES = 5000
 JOBS = {}
 JOBS_LOCK = threading.Lock()
 CURRENT = threading.local()
+DEFAULT_ACTOR = "webhook"
 
 
 def log(msg, level="INFO"):
@@ -46,8 +53,17 @@ def log(msg, level="INFO"):
     job["lines"].append(line)
 
 
-def now():
-  return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+def actor():
+  job = getattr(CURRENT, "job", None)
+  return job["by"] if job else DEFAULT_ACTOR
+
+
+def now(at=None):
+  return time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(at))
+
+
+def parse_time(text):
+  return datetime.datetime.strptime(text, "%Y-%m-%dT%H:%M:%S%z").timestamp() if text else None
 
 
 def load_config() -> dict:
@@ -195,6 +211,79 @@ class Store:
       cols = [c[0] for c in cur.description]
       return [dict(zip(cols, row)) for row in cur.fetchall()]
 
+  def rows(self, sql, args=()):
+    with self.lock:
+      cur = self.db.execute(sql, args)
+      cols = [c[0] for c in cur.description]
+      return [dict(zip(cols, row)) for row in cur.fetchall()]
+
+  def owned(self, module, path):
+    rows = self.rows("SELECT * FROM files WHERE module = ? AND path = ?", (module, path))
+    if not rows:
+      return None
+    try:
+      st = os.stat(path)
+    except FileNotFoundError:
+      return None
+    rec = rows[0]
+    return rec if (st.st_size, st.st_mtime_ns) == (rec["size"], rec["mtime_ns"]) else None
+
+  def recorded(self, module, path):
+    rows = self.rows("SELECT * FROM files WHERE module = ? AND path = ?", (module, path))
+    return rows[0] if rows else None
+
+  def own(self, module, key, path, source, etag=None):
+    st = os.stat(path)
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+      for chunk in iter(lambda: f.read(1 << 20), b""):
+        h.update(chunk)
+    with self.lock:
+      self.db.execute(
+        "INSERT OR REPLACE INTO files (module, path, key, source, size, mtime_ns, sha256, etag, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (module, path, key, source, st.st_size, st.st_mtime_ns, h.hexdigest(), etag, now()),
+      )
+
+  def checked(self, module, path):
+    with self.lock:
+      self.db.execute("UPDATE files SET checked_at = ? WHERE module = ? AND path = ?", (now(), module, path))
+
+  def disown(self, module, path):
+    with self.lock:
+      self.db.execute("DELETE FROM files WHERE module = ? AND path = ?", (module, path))
+
+  def fail(self, module, key, source, reason, message):
+    t = time.time()
+    with self.lock:
+      self.db.execute("DELETE FROM failures WHERE module = ? AND key = ? AND source != ?", (module, key, source))
+      row = self.db.execute("SELECT attempts, first_at FROM failures WHERE module = ? AND key = ? AND source = ?", (module, key, source)).fetchone()
+      attempts = (row[0] if row else 0) + 1
+      if reason in PERMANENT:
+        next_at = None
+      elif reason in RECHECK:
+        next_at = now(t + RECHECK_SECONDS)
+      else:
+        next_at = now(t + BACKOFF_SECONDS[min(attempts, len(BACKOFF_SECONDS)) - 1])
+      self.db.execute(
+        "INSERT OR REPLACE INTO failures (module, key, source, reason, message, first_at, last_at, attempts, next_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (module, key, source, reason, message[:500], row[1] if row else now(t), now(t), attempts, next_at),
+      )
+
+  def should_try(self, module, key, source):
+    with self.lock:
+      row = self.db.execute("SELECT next_at FROM failures WHERE module = ? AND key = ? AND source = ?", (module, key, source)).fetchone()
+    if not row:
+      return True
+    return row[0] is not None and parse_time(row[0]) <= time.time()
+
+  def failure(self, module, key, source):
+    rows = self.rows("SELECT * FROM failures WHERE module = ? AND key = ? AND source = ?", (module, key, source))
+    return rows[0] if rows else None
+
+  def succeed(self, module, key):
+    with self.lock:
+      self.db.execute("DELETE FROM failures WHERE module = ? AND key = ?", (module, key))
+
   def attention(self):
     with self.lock:
       cur = self.db.execute("SELECT * FROM failures ORDER BY last_at DESC")
@@ -310,7 +399,7 @@ class Module:
     del ov[key]
     return ov
 
-  def cli(self, command, key=None, no_model=False):
+  def cli(self, command, key=None, **opts):
     raise NotImplementedError
 
 
@@ -480,7 +569,8 @@ def serve(modules):
           out[m.name] = [{**r, "title": m.title(r["key"])} for r in m.override_rows(m.overrides.get(m.name))]
         return self.reply(200, out)
       if self.url.path == "/api/attention":
-        return self.reply(200, [r for r in modules[next(iter(modules))].store.attention() if r["module"] in modules])
+        rows = [r for r in next(iter(modules.values())).store.attention() if r["module"] in modules]
+        return self.reply(200, [{**r, "title": modules[r["module"]].title(r["key"])} for r in rows])
       if self.url.path == "/api/jobs":
         with JOBS_LOCK:
           return self.reply(200, [job_view(j) for j in reversed(list(JOBS.values()))])

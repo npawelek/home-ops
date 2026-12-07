@@ -29,6 +29,7 @@ spec:
                   name: jellyfin-helpers-secrets
             env:
               TZ: ${TIMEZONE}
+              CONFIG_PATH: /config/config.json
               DRY_RUN: "false"
               JELLYFIN_URL: http://jellyfin.media.svc.cluster.local:8096
               RADARR_URL: http://radarr.downloads.svc.cluster.local:7878
@@ -138,10 +139,20 @@ spec:
         globalMounts:
           - path: /app
             readOnly: true
+      config:
+        type: secret
+        name: jellyfin-helpers-config
+        globalMounts:
+          - path: /config
+            readOnly: true
       data:
         existingClaim: jellyfin-helpers
         globalMounts:
           - path: /data
+      library:
+        existingClaim: racknas-media
+        globalMounts:
+          - path: /library
       tmp:
         type: emptyDir
         globalMounts:

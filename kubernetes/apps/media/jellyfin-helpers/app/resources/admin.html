@@ -254,7 +254,7 @@ async function loadAttention() {
       h("thead", {}, h("tr", {}, ["Module", "Item", "Reason", "Message", "Attempts", "Last seen", "Next try", ""].map((c) => h("th", {}, c)))),
       h("tbody", {}, rows.map((r) => h("tr", {},
         h("td", {}, r.module),
-        h("td", {}, h("button", { class: "link", onclick: () => selectItem(r.module, r.key) }, r.key)),
+        h("td", {}, h("button", { class: "link", onclick: () => selectItem(r.module, r.key) }, r.title || r.key), r.title ? h("div", { class: "muted" }, r.key) : null),
         h("td", {}, h("span", { class: "pill failed" }, r.reason)),
         h("td", {}, r.message),
         h("td", {}, r.attempts),

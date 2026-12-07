@@ -912,7 +912,7 @@ class CollectionsModule(Module):
       raise KeyError(key)
     return ov
 
-  def cli(self, command, key=None, no_model=False):
+  def cli(self, command, key=None, no_model=False, **_):
     if command == "reevaluate":
       tmdb = self.valid_key(key)
       if not tmdb:
