@@ -375,7 +375,7 @@ def check_version_available(datasource, package, version):
   except HTTPError as e:
     if e.code == 404:
       return False, ""
-  except Exception:
+  except Exception:  # noqa: S110
     pass
 
   return None, ""  # None = could not check
