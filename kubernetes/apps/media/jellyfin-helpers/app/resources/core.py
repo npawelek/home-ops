@@ -1,3 +1,4 @@
+import copy
 import html
 import http.server
 import json
@@ -15,7 +16,8 @@ import time
 import urllib.parse
 import urllib.request
 
-CONFIG_PATH = os.environ.get("CONFIG_PATH", "/app/config.json")
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+CONFIG_PATH = os.environ.get("CONFIG_PATH", os.path.join(APP_DIR, "config.json"))
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 SCHEMA_VERSION = 1
 SCHEMA = """
@@ -29,10 +31,19 @@ CREATE TABLE failures (module TEXT, key TEXT, source TEXT, reason TEXT, message 
 """
 WEBHOOK_RETRIES = 5
 WEBHOOK_RETRY_SECONDS = 30
+MAX_JOBS = 50
+MAX_JOB_LINES = 5000
+JOBS = {}
+JOBS_LOCK = threading.Lock()
+CURRENT = threading.local()
 
 
 def log(msg, level="INFO"):
-  print(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} {level} {msg}", flush=True)
+  line = f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} {level} {msg}"
+  print(line, flush=True)
+  job = getattr(CURRENT, "job", None)
+  if job is not None and len(job["lines"]) < MAX_JOB_LINES:
+    job["lines"].append(line)
 
 
 def now():
@@ -184,6 +195,16 @@ class Store:
       cols = [c[0] for c in cur.description]
       return [dict(zip(cols, row)) for row in cur.fetchall()]
 
+  def attention(self):
+    with self.lock:
+      cur = self.db.execute("SELECT * FROM failures ORDER BY last_at DESC")
+      cols = [c[0] for c in cur.description]
+      return [dict(zip(cols, row)) for row in cur.fetchall()]
+
+  def retry(self, module, key):
+    with self.lock:
+      return self.db.execute("UPDATE failures SET next_at = ? WHERE module = ? AND key = ?", (now(), module, key)).rowcount
+
 
 class Overrides:
   def __init__(self, path=None, seed=None):
@@ -208,6 +229,13 @@ class Overrides:
   def get(self, module):
     with self.lock, open(self.path) as f:
       return json.load(f).get(module, {})
+
+  def update(self, module, fn):
+    with self.lock:
+      with open(self.path) as f:
+        data = json.load(f)
+      data[module] = fn(copy.deepcopy(data.get(module, {})))
+      self.write(data)
 
 
 class Module:
@@ -237,6 +265,9 @@ class Module:
   def valid_key(self, key):
     return key or None
 
+  def dry_run(self):
+    return env_bool("DRY_RUN") or bool(load_config()[self.name].get("dry_run"))
+
   def handle_item(self, iid, attempt=0):
     raise NotImplementedError
 
@@ -246,24 +277,80 @@ class Module:
   def reevaluate(self, key, dry_run=False):
     raise NotImplementedError
 
+  def rebuild(self):
+    log(f"{self.name}: nothing to rebuild")
+
+  def items(self, q):
+    return []
+
+  def title(self, key):
+    return None
+
+  def override_fields(self):
+    return [{"name": "action", "options": ["skip", "keep"]}, {"name": "note"}]
+
+  def override_rows(self, ov):
+    return [{"key": k, **v} for k, v in sorted(ov.items())]
+
+  def override_put(self, ov, key, body, actor):
+    fields = {f["name"]: f for f in self.override_fields()}
+    entry = {}
+    for name, f in fields.items():
+      value = str(body.get(name) or "").strip()
+      if "options" in f and value not in f["options"]:
+        raise ValueError(f"{name} must be one of {', '.join(f['options'])}")
+      if value:
+        entry[name] = value
+    ov[key] = {**entry, "by": actor, "at": now()}
+    return ov
+
+  def override_delete(self, ov, key, params):
+    if key not in ov:
+      raise KeyError(key)
+    del ov[key]
+    return ov
+
   def cli(self, command, key=None, no_model=False):
     raise NotImplementedError
 
 
+def new_job(module, kind, by, dry_run, key=None):
+  job = {
+    "id": os.urandom(4).hex(), "module": module.name, "kind": kind, "key": key, "by": by, "dry_run": dry_run,
+    "status": "queued", "queued_at": now(), "started_at": None, "finished_at": None, "lines": [],
+  }
+  with JOBS_LOCK:
+    JOBS[job["id"]] = job
+    for jid in [j for j, v in JOBS.items() if v["status"] in ("done", "failed")][:max(0, len(JOBS) - MAX_JOBS)]:
+      del JOBS[jid]
+  return job
+
+
 def run_job(module, job):
   jid, kind, by, dry_run, key = job["id"], job["kind"], job["by"], job["dry_run"], job.get("key")
+  job["status"], job["started_at"] = "running", now()
+  CURRENT.job = job
   log(f"job={jid} {kind} started by={by} module={module.name}" + (f" key={key}" if key else "") + (" (DRY_RUN)" if dry_run else ""))
   try:
     if kind == "reconcile":
       module.reconcile(dry_run=dry_run)
+    elif kind == "rebuild":
+      module.rebuild()
     else:
       module.reevaluate(key, dry_run=dry_run)
   except SystemExit as e:
-    return log(f"job={jid} failed: {e}", "WARNING")
+    job["status"] = "failed"
+    log(f"job={jid} failed: {e}", "WARNING")
   except BaseException as e:
-    return log(f"job={jid} failed: {e!r}", "ERROR")
-  module.store.event(module.name, key or "", kind, "dry run" if dry_run else "applied", by)
-  log(f"job={jid} done")
+    job["status"] = "failed"
+    log(f"job={jid} failed: {e!r}", "ERROR")
+  else:
+    job["status"] = "done"
+    module.store.event(module.name, key or "", kind, "dry run" if dry_run else "applied", by)
+    log(f"job={jid} done")
+  finally:
+    job["finished_at"] = now()
+    CURRENT.job = None
 
 
 def worker(module):
@@ -288,16 +375,17 @@ def next_run_at(hour):
   return at
 
 
-def daily(module, hour):
+def reconcile_hour(module):
+  return int(load_config()[module.name].get("reconcile_hour", 4))
+
+
+def daily(module):
   while True:
-    at = next_run_at(hour)
+    at = next_run_at(reconcile_hour(module))
     log(f"{module.name}: next reconcile at {time.strftime('%Y-%m-%d %H:%M %Z', time.localtime(at))}")
     time.sleep(max(0, at - time.time()))
     log(f"{module.name}: daily reconcile started")
-    try:
-      module.reconcile()
-    except BaseException as e:
-      log(f"{module.name}: reconcile failed: {e!r}", "ERROR")
+    run_job(module, new_job(module, "reconcile", "daily", module.dry_run()))
 
 
 def item_type(iid):
@@ -309,30 +397,176 @@ def item_type(iid):
   return found[0].get("Type") if found else None
 
 
+def job_view(job, lines=False):
+  return {k: v for k, v in job.items() if lines or k != "lines"}
+
+
 def serve(modules):
-  paths = ("/healthz", "/webhook", "/reconcile", "/reevaluate")
+  page = os.path.join(APP_DIR, "admin.html")
+  names = ", ".join(sorted(modules))
 
   class Handler(http.server.BaseHTTPRequestHandler):
-    def reply(self, code, body):
-      data = json.dumps(body).encode()
+    def reply(self, code, body, ctype="application/json"):
+      data = body if isinstance(body, bytes) else json.dumps(body).encode()
       self.send_response(code)
-      self.send_header("Content-Type", "application/json")
+      self.send_header("Content-Type", ctype)
       self.send_header("Content-Length", str(len(data)))
+      self.send_header("Cache-Control", "no-store")
       self.end_headers()
       self.wfile.write(data)
 
+    def fail(self, code, msg, warn=True):
+      if warn:
+        log(f"{self.command} {self.url.path} rejected {code} by={self.user or '-'}: {msg}", "WARNING")
+      return self.reply(code, {"error": msg})
+
+    def parse(self):
+      self.url = urllib.parse.urlparse(self.path)
+      self.q = {k: v[-1] for k, v in urllib.parse.parse_qs(self.url.query).items()}
+      self.user = self.headers.get("X-authentik-username", "")
+
+    def body(self):
+      raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+      return json.loads(raw or b"{}")
+
+    def module(self, name):
+      m = modules.get(name or "")
+      if not m:
+        self.fail(400, f"module must be one of {names}")
+      return m
+
+    def key(self, m, key):
+      k = m.valid_key(key or "")
+      if not k:
+        self.fail(400, f"key missing or invalid for {m.name}")
+      return k
+
+    def guarded(self):
+      if not self.user:
+        self.fail(403, "requests must come through the Authentik proxy")
+        return False
+      origin = self.headers.get("Origin")
+      if self.command != "GET" and origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host"):
+        self.fail(403, f"cross-site request from {origin}")
+        return False
+      return True
+
     def do_GET(self):
-      if self.path == "/healthz":
-        self.reply(200, {"ok": True, "dry_run": env_bool("DRY_RUN"), "modules": sorted(modules)})
-      else:
-        self.reply(404, {"error": "not found"})
+      self.parse()
+      if self.url.path == "/healthz":
+        return self.reply(200, {"ok": True, "dry_run": env_bool("DRY_RUN"), "modules": sorted(modules)})
+      if not self.guarded():
+        return
+      if self.url.path in ("/", "/admin.html"):
+        with open(page, "rb") as f:
+          return self.reply(200, f.read(), "text/html; charset=utf-8")
+      if self.url.path == "/api/status":
+        return self.reply(200, {"user": self.user, "dry_run": env_bool("DRY_RUN"), "modules": [{
+          "name": m.name, "dry_run": m.dry_run(), "reconcile_hour": reconcile_hour(m),
+          "next_run": time.strftime("%Y-%m-%d %H:%M", time.localtime(next_run_at(reconcile_hour(m)))),
+          "fields": m.override_fields(),
+        } for m in modules.values()]})
+      if self.url.path == "/api/items":
+        m = self.module(self.q.get("module"))
+        return m and self.reply(200, m.items(self.q.get("q", "")))
+      if self.url.path == "/api/history":
+        m = self.module(self.q.get("module"))
+        k = m and self.key(m, self.q.get("key"))
+        return k and self.reply(200, {"key": k, "title": m.title(k), "history": m.store.history(m.name, k),
+                                      "overrides": [r for r in m.override_rows(m.overrides.get(m.name)) if r["key"] == k]})
+      if self.url.path == "/api/overrides":
+        out = {}
+        for m in modules.values():
+          out[m.name] = [{**r, "title": m.title(r["key"])} for r in m.override_rows(m.overrides.get(m.name))]
+        return self.reply(200, out)
+      if self.url.path == "/api/attention":
+        return self.reply(200, [r for r in modules[next(iter(modules))].store.attention() if r["module"] in modules])
+      if self.url.path == "/api/jobs":
+        with JOBS_LOCK:
+          return self.reply(200, [job_view(j) for j in reversed(list(JOBS.values()))])
+      if self.url.path.startswith("/api/jobs/"):
+        job = JOBS.get(self.url.path.rsplit("/", 1)[1])
+        return self.reply(200, job_view(job, lines=True)) if job else self.fail(404, "no such job", warn=False)
+      self.fail(404, "not found")
+
+    def do_PUT(self):
+      self.parse()
+      if not self.guarded():
+        return
+      parts = self.url.path.split("/")
+      if len(parts) != 5 or parts[1:3] != ["api", "overrides"]:
+        return self.fail(404, "not found")
+      m = self.module(parts[3])
+      k = m and self.key(m, parts[4])
+      if not k:
+        return
+      try:
+        body = self.body()
+        if not isinstance(body, dict):
+          raise ValueError("body must be a JSON object")
+        m.overrides.update(m.name, lambda ov: m.override_put(ov, k, body, self.user))
+      except ValueError as e:
+        return self.fail(400, str(e))
+      detail = ", ".join(f"{f['name']}={body.get(f['name'])}" for f in m.override_fields() if body.get(f["name"]))
+      m.store.event(m.name, k, "override set", detail, self.user)
+      log(f"overrides: {m.name} {k} set by={self.user} ({detail})")
+      self.reply(200, {"ok": True})
+
+    def do_DELETE(self):
+      self.parse()
+      if not self.guarded():
+        return
+      parts = self.url.path.split("/")
+      if len(parts) != 5 or parts[1:3] != ["api", "overrides"]:
+        return self.fail(404, "not found")
+      m = self.module(parts[3])
+      k = m and self.key(m, parts[4])
+      if not k:
+        return
+      try:
+        m.overrides.update(m.name, lambda ov: m.override_delete(ov, k, self.q))
+      except KeyError:
+        return self.fail(404, f"no {m.name} override for {k}")
+      except ValueError as e:
+        return self.fail(400, str(e))
+      detail = ", ".join(f"{n}={v}" for n, v in sorted(self.q.items()))
+      m.store.event(m.name, k, "override removed", detail, self.user)
+      log(f"overrides: {m.name} {k} removed by={self.user}" + (f" ({detail})" if detail else ""))
+      self.reply(200, {"ok": True})
 
     def do_POST(self):
-      url = urllib.parse.urlparse(self.path)
-      if url.path in ("/reconcile", "/reevaluate"):
-        return self.admin(url)
-      if url.path != "/webhook":
-        return self.reply(404, {"error": "not found"})
+      self.parse()
+      if self.url.path == "/webhook":
+        return self.webhook()
+      if self.url.path not in ("/reconcile", "/reevaluate", "/rebuild", "/api/retry"):
+        return self.fail(404, "not found")
+      if not self.guarded():
+        return
+      m = self.module(self.q.get("module"))
+      if not m:
+        return
+      kind = self.url.path.rsplit("/", 1)[1]
+      if kind == "retry":
+        k = self.key(m, self.q.get("key"))
+        if not k:
+          return
+        n = m.store.retry(m.name, k)
+        m.store.event(m.name, k, "retry", f"{n} failures due now", self.user)
+        log(f"retry: {m.name} {k} by={self.user}: {n} failures due now")
+        return self.reply(200, {"ok": True, "due": n})
+      if self.q.get("dry_run", "false") not in ("true", "false"):
+        return self.fail(400, "dry_run must be true or false")
+      key = None
+      if kind == "reevaluate":
+        key = self.key(m, self.q.get("key"))
+        if not key:
+          return
+      job = new_job(m, kind, self.user, self.q.get("dry_run") == "true" or m.dry_run(), key)
+      log(f"{kind} received 202 job={job['id']} by={self.user} module={m.name}" + (f" key={key}" if key else "") + (" (DRY_RUN)" if job["dry_run"] else ""))
+      m.queue.put(job)
+      self.reply(202, {"job": job["id"], "queued": kind, "module": m.name, "dry_run": job["dry_run"]})
+
+    def webhook(self):
       raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
       try:
         body = json.loads(raw or b"{}")
@@ -352,40 +586,14 @@ def serve(modules):
       route = ", ".join(m.name for m in targets) or "no module"
       log(f'webhook received 202 item={iid} "{html.unescape(str(body.get("Name", "")))}"{extra} → {route}')
 
-    def admin(self, url):
-      kind = url.path.lstrip("/")
-      by = self.headers.get("X-authentik-username", "")
-      if not by:
-        log(f"{kind} rejected 403: no X-authentik-username header", "WARNING")
-        return self.reply(403, {"error": "requests must come through the Authentik proxy"})
-      q = {k: v[-1] for k, v in urllib.parse.parse_qs(url.query).items()}
-      module = modules.get(q.get("module", ""))
-      if not module:
-        log(f"{kind} rejected 400 by={by}: module must be one of {', '.join(sorted(modules))}", "WARNING")
-        return self.reply(400, {"error": f"module must be one of {', '.join(sorted(modules))}"})
-      if q.get("dry_run", "false") not in ("true", "false"):
-        return self.reply(400, {"error": "dry_run must be true or false"})
-      job = {"id": os.urandom(4).hex(), "kind": kind, "by": by, "dry_run": q.get("dry_run") == "true" or env_bool("DRY_RUN")}
-      if kind == "reevaluate":
-        key = module.valid_key(q.get("key", ""))
-        if not key:
-          log(f"reevaluate rejected 400 by={by}: key missing or invalid for {module.name}", "WARNING")
-          return self.reply(400, {"error": f"key missing or invalid for {module.name}"})
-        job["key"] = key
-      log(f"{kind} received 202 job={job['id']} by={by} module={module.name}" + (f" key={job['key']}" if "key" in job else "") + (" (DRY_RUN)" if job["dry_run"] else ""))
-      module.queue.put(job)
-      self.reply(202, {"job": job["id"], "queued": kind, "module": module.name, "dry_run": job["dry_run"]})
-
     def log_message(self, fmt, *args):
-      if urllib.parse.urlparse(self.path).path not in paths:
-        log(fmt % args)
+      pass
 
   server = http.server.ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), Handler)
-  log(f"serving on :{server.server_port} (dry_run={env_bool('DRY_RUN')}, modules={', '.join(sorted(modules))})")
+  log(f"serving on :{server.server_port} (dry_run={env_bool('DRY_RUN')}, modules={names})")
   threading.Thread(target=server.serve_forever, daemon=True).start()
-  cfg = load_config()
   for m in modules.values():
-    threading.Thread(target=daily, args=(m, int(cfg[m.name].get("reconcile_hour", 4))), daemon=True).start()
+    threading.Thread(target=daily, args=(m,), daemon=True).start()
     threading.Thread(target=worker, args=(m,), daemon=True).start()
   while True:
     time.sleep(3600)

@@ -13,7 +13,7 @@ resource "authentik_application" "jellyfin_helpers" {
   name               = "Jellyfin Helpers"
   slug               = "jellyfin-helpers"
   protocol_provider  = authentik_provider_proxy.jellyfin_helpers.id
-  meta_launch_url    = "blank://blank"
+  meta_launch_url    = "https://jellyfin-helpers.${var.domain}"
   policy_engine_mode = "any"
 }
 

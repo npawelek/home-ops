@@ -12,6 +12,7 @@ configMapGenerator:
       - ./resources/main.py
       - ./resources/core.py
       - ./resources/collections_module.py
+      - ./resources/admin.html
       - ./resources/config.json
     options:
       annotations:

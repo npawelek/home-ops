@@ -106,6 +106,16 @@ spec:
             sectionName: https
         rules:
           - matches:
+              - method: GET
+                path:
+                  type: Exact
+                  value: /
+              - path:
+                  type: PathPrefix
+                  value: /api/
+              - path:
+                  type: PathPrefix
+                  value: /outpost.goauthentik.io/
               - method: POST
                 path:
                   type: Exact
@@ -114,6 +124,10 @@ spec:
                 path:
                   type: Exact
                   value: /reevaluate
+              - method: POST
+                path:
+                  type: Exact
+                  value: /rebuild
             backendRefs:
               - identifier: app
                 port: *port

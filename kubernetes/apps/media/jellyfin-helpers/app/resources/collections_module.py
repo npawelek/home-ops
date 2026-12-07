@@ -2,12 +2,15 @@ import hashlib
 import json
 import os
 import re
+import time
 from dataclasses import dataclass, field
 
-from core import Arr, Http, Jellyfin, Module, env_bool, log
+from core import Arr, Http, Jellyfin, Module, env_bool, load_config, log, now
 
 CATEGORIES = ("kids", "shorts", "christmas", "halloween")
 HOLIDAYS = ("christmas", "halloween")
+KINDS = ("include", "exclude")
+INDEX_SECONDS = 600
 SYSTEM_PROMPT = (
   "You help sort movies in a family media library. You get facts about one movie and one yes/no question."
 )
@@ -839,6 +842,75 @@ class CollectionsModule(Module):
 
   def valid_key(self, key):
     return str(int(key)) if re.fullmatch(r"[0-9]+", key or "") else None
+
+  def index(self):
+    cached = getattr(self, "_index", None)
+    if cached and time.time() - cached[0] < INDEX_SECONDS:
+      return cached[1]
+    films = {}
+    for name in dict.fromkeys(lib["radarr"] for lib in load_config()[self.name]["libraries"].values()):
+      for tmdb, m in Radarr(name).movies.items():
+        films.setdefault(tmdb, {"key": tmdb, "title": f"{m.get('title')} ({m.get('year')})", "where": []})["where"].append(name)
+    self._index = (time.time(), films)
+    return films
+
+  def items(self, q):
+    q = q.strip().lower()
+    if not q:
+      return []
+    films = self.index()
+    if q.isdigit() and q in films:
+      return [films[q]]
+    return sorted((f for f in films.values() if q in f["title"].lower()), key=lambda f: f["title"])[:25]
+
+  def title(self, key):
+    try:
+      return (self.index().get(key) or {}).get("title")
+    except Exception as e:
+      log(f"collections: title lookup failed: {e}", "WARNING")
+      return None
+
+  def override_fields(self):
+    return [{"name": "category", "options": list(CATEGORIES)}, {"name": "action", "options": list(KINDS)}, {"name": "note"}]
+
+  def override_rows(self, ov):
+    rows = []
+    for cat in CATEGORIES:
+      for kind in KINDS:
+        for x in ov.get(cat, {}).get(kind, []):
+          e = x if isinstance(x, dict) else {"tmdb": x}
+          rows.append({"key": str(e["tmdb"]), "category": cat, "action": kind,
+                       **{k: e[k] for k in ("note", "by", "at") if e.get(k)}})
+    return rows
+
+  def override_put(self, ov, key, body, actor):
+    cat, kind = body.get("category"), body.get("action")
+    if cat not in CATEGORIES:
+      raise ValueError(f"category must be one of {', '.join(CATEGORIES)}")
+    if kind not in KINDS:
+      raise ValueError(f"action must be one of {', '.join(KINDS)}")
+    entry = {"tmdb": int(key)}
+    note = str(body.get("note") or "").strip()
+    if note:
+      entry["note"] = note
+    entry.update({"by": actor, "at": now()})
+    lists = ov.setdefault(cat, {})
+    for k in KINDS:
+      lists[k] = [x for x in lists.get(k, []) if str(x["tmdb"] if isinstance(x, dict) else x) != key]
+    lists[kind].append(entry)
+    return ov
+
+  def override_delete(self, ov, key, params):
+    cat = params.get("category")
+    if cat not in CATEGORIES:
+      raise ValueError(f"category must be one of {', '.join(CATEGORIES)}")
+    lists = ov.get(cat, {})
+    before = sum(len(lists.get(k, [])) for k in KINDS)
+    for k in KINDS:
+      lists[k] = [x for x in lists.get(k, []) if str(x["tmdb"] if isinstance(x, dict) else x) != key]
+    if sum(len(lists[k]) for k in KINDS) == before:
+      raise KeyError(key)
+    return ov
 
   def cli(self, command, key=None, no_model=False):
     if command == "reevaluate":
