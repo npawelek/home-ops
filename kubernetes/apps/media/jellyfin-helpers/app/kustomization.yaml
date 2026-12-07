@@ -4,12 +4,14 @@ kind: Kustomization
 resources:
   - ./helmrelease.yaml
   - ./networkpolicy.yaml
-  - ./securitypolicy.yaml
+  - ./pvc.yaml
   - ./secrets.sops.yaml
 configMapGenerator:
-  - name: jellyfin-collections-app
+  - name: jellyfin-helpers-app
     files:
-      - ./resources/jellyfin_collections.py
+      - ./resources/main.py
+      - ./resources/core.py
+      - ./resources/collections_module.py
       - ./resources/config.json
     options:
       annotations:

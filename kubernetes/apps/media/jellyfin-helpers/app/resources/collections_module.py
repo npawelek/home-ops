@@ -1,26 +1,11 @@
-#!/usr/bin/env python3
-import argparse
 import hashlib
-import html
-import http.server
 import json
 import os
-import queue
 import re
-import signal
-import sys
-
-signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-
-import threading
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from dataclasses import dataclass, field
 
-CONFIG_PATH = os.environ.get("CONFIG_PATH", "/app/config.json")
-CACHE_PATH = os.environ.get("MODEL_CACHE_PATH", "/tmp/model-cache.json")
+from core import Arr, Http, Jellyfin, Module, env_bool, log
+
 CATEGORIES = ("kids", "shorts", "christmas", "halloween")
 HOLIDAYS = ("christmas", "halloween")
 SYSTEM_PROMPT = (
@@ -28,74 +13,9 @@ SYSTEM_PROMPT = (
 )
 
 
-def log(msg, level="INFO"):
-  print(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} {level} {msg}", flush=True)
-
-
-def load_config() -> dict:
-  with open(CONFIG_PATH) as f:
-    return json.load(f)
-
-
-def env_bool(name, default="true"):
-  return os.environ.get(name, default).strip().lower() in ("1", "true", "yes")
-
-
-class Http:
-  def __init__(self, base, headers):
-    self.base = base.rstrip("/")
-    self.headers = headers
-
-  def request(self, method, path, params=None, body=None, timeout=120):
-    url = self.base + path
-    if params:
-      url += "?" + urllib.parse.urlencode(params, doseq=True)
-    headers = {**self.headers, "Accept": "application/json"}
-    data = None
-    if body is not None:
-      data = json.dumps(body).encode()
-      headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-      raw = r.read()
-    return json.loads(raw) if raw else None
-
-  def get(self, path, **params):
-    return self.request("GET", path, params)
-
-
-class Jellyfin(Http):
-  def __init__(self):
-    super().__init__(
-      os.environ.get("JELLYFIN_URL", "http://jellyfin.media.svc.cluster.local:8096"),
-      {"Authorization": f'MediaBrowser Token="{os.environ["JELLYFIN_API_KEY"]}"'},
-    )
-    users = [u for u in self.get("/Users") if u["Policy"].get("IsAdministrator") and not u["Policy"].get("IsDisabled")]
-    if not users:
-      raise SystemExit("no enabled Jellyfin administrator to read collections through")
-    users.sort(key=lambda u: (not u["Policy"].get("EnableAllFolders"), u["Name"]))
-    self.user_id = users[0]["Id"]
-    self.user_name = users[0]["Name"]
-    self.all_folders = bool(users[0]["Policy"].get("EnableAllFolders"))
-
-  def items(self, **params):
-    out, start = [], 0
-    while True:
-      page = self.get("/Items", userId=self.user_id, StartIndex=start, Limit=500, **params)
-      out += page.get("Items", [])
-      start += 500
-      if start >= page.get("TotalRecordCount", 0):
-        return out
-
-
-class Radarr(Http):
+class Radarr(Arr):
   def __init__(self, name):
-    prefix = name.upper().replace("-", "_")
-    super().__init__(
-      os.environ.get(f"{prefix}_URL", f"http://{name}.downloads.svc.cluster.local:7878"),
-      {"X-Api-Key": os.environ[f"{prefix}_APIKEY"]},
-    )
-    self.name = name
+    super().__init__(name, 7878, "v3")
     labels = {t["id"]: t["label"] for t in self.get("/api/v3/tag")}
     self.movies = {}
     for m in self.get("/api/v3/movie"):
@@ -171,18 +91,14 @@ def matched(values, wanted):
 
 
 class Model:
-  def __init__(self, enabled):
+  def __init__(self, enabled, store):
     self.url = os.environ.get("OLLAMA_URL", "http://ollama.network.svc.cluster.local:11434").rstrip("/")
     self.name = os.environ["OLLAMA_MODEL"]
     self.enabled = enabled
+    self.store = store
     self.calls = self.hits = self.failures = 0
     self.examples = {}
     self.status = "disabled (--no-model)"
-    try:
-      with open(CACHE_PATH) as f:
-        self.cache = json.load(f)
-    except (OSError, ValueError):
-      self.cache = {}
     if enabled:
       try:
         names = [m["name"] for m in Http(self.url, {}).get("/api/tags").get("models", [])]
@@ -194,7 +110,7 @@ class Model:
       except Exception as e:
         self.enabled = False
         self.status = f"unreachable: {e}"
-    log(f"model: {self.status}; {len(self.cache)} cached answers")
+    log(f"model: {self.status}; {self.store.cache_count()} cached answers")
 
   def ask(self, f, cat, question):
     facts = {
@@ -207,9 +123,10 @@ class Model:
     if self.examples.get(cat):
       system += "\n\nThe library owner has already answered this question for these movies. Judge other movies the same way:\n" + "\n".join(self.examples[cat])
     key = f"{cat}:{hashlib.sha256((self.name + system + prompt).encode()).hexdigest()[:16]}"
-    if key in self.cache:
+    cached = self.store.cache_get(key)
+    if cached is not None:
       self.hits += 1
-      return self.cache[key]
+      return cached
     if not self.enabled:
       return None
     body = {
@@ -228,12 +145,7 @@ class Model:
       self.failures += 1
       log(f"model call failed for {f['title']} ({cat}): {e}", "WARNING")
       return None
-    self.cache[key] = answer
-    try:
-      with open(CACHE_PATH, "w") as fh:
-        json.dump(self.cache, fh)
-    except OSError:
-      pass
+    self.store.cache_put(key, answer)
     return answer
 
 
@@ -406,6 +318,19 @@ class State:
       film.facts = build_facts(film)
     log(f"{len(self.films)} films from {len(movies)} Jellyfin movies ({len(self.ignored)} ignored)")
 
+    self.merged = {}
+    pairs = [f for f in self.films.values() if len(f.items) > 1]
+    ids = [i["Id"] for f in pairs for i in f.items.values()]
+    sources = {}
+    for k in range(0, len(ids), 100):
+      for it in self.jf.items(Ids=",".join(ids[k:k + 100]), Fields="MediaSources"):
+        sources[it["Id"]] = {s.get("Id") for s in it.get("MediaSources") or []}
+    for film in pairs:
+      for item in film.items.values():
+        if {i["Id"] for i in film.items.values()} <= sources.get(item["Id"], set()):
+          self.merged[film.tmdb] = item
+    log(f"{len(self.merged)} of {len(pairs)} films with HD and UHD copies have merged versions")
+
     self.boxsets = {b["Id"]: b for b in self.jf.items(IncludeItemTypes="BoxSet", Recursive="true", Fields="SortName,ProviderIds,Path")}
     self.children = {}
     for bid in self.boxsets:
@@ -477,8 +402,10 @@ class State:
     if copy == "preferred":
       first = self.cfg["single_copy_prefers"]
       other = "hd" if first == "uhd" else "uhd"
-      return film.items.get(first) or film.items.get(other)
-    return film.items.get(copy)
+      item = film.items.get(first) or film.items.get(other)
+    else:
+      item = film.items.get(copy)
+    return self.merged.get(film.tmdb, item) if item else None
 
 
 def scoped(state, only=None):
@@ -506,6 +433,9 @@ def target_membership(state: State, decisions, only=None) -> dict:
 
 
 def lib_label(state, item):
+  film = state.item_film.get(item["Id"])
+  if film and state.merged.get(film.tmdb, {}).get("Id") == item["Id"]:
+    return "merged"
   lib = state.library_of(item)
   return state.cfg["libraries"][lib]["label"] if lib else "?"
 
@@ -804,29 +734,6 @@ def classify_all(state, model):
   return decisions
 
 
-RUN_LOCK = threading.Lock()
-
-
-def run(command, use_model=True, dry_run=False):
-  with RUN_LOCK:
-    cfg = load_config()
-    state = State(cfg)
-    model = Model(enabled=use_model)
-    model.examples = build_examples(state, cfg)
-    log("model examples: " + ", ".join(f"{c}={len(v)}" for c, v in model.examples.items()))
-    decisions = classify_all(state, model)
-    if model.failures:
-      log(f"{model.failures} model calls failed; those films stay unclassified until the next run", "WARNING")
-    if command == "report":
-      return report(state, decisions, model)
-    dry_run = env_bool("DRY_RUN") or dry_run
-    if command == "seed":
-      if not dry_run and model.failures:
-        raise SystemExit(f"{model.failures} model calls failed; not seeding")
-      return seed(state, decisions, dry_run)
-    return reconcile(state, decisions, dry_run)
-
-
 def apply_films(state, decisions, only, dry_run, sources):
   cfg, jf = state.cfg, state.jf
   writes, _ = plan_tag_writes(state, decisions, only)
@@ -877,184 +784,68 @@ def apply_films(state, decisions, only, dry_run, sources):
     log(msg, "WARNING" if unclear else "INFO")
 
 
-QUEUE = queue.Queue()
-WEBHOOK_RETRIES = 5
-WEBHOOK_RETRY_SECONDS = 30
 
+class CollectionsModule(Module):
+  name = "collections"
+  item_types = ("Movie",)
 
-def skip(iid, why, attempt):
-  if attempt < WEBHOOK_RETRIES:
-    log(f"webhook item={iid}: {why}; retry {attempt + 1}/{WEBHOOK_RETRIES} in {WEBHOOK_RETRY_SECONDS}s")
-    t = threading.Timer(WEBHOOK_RETRY_SECONDS, QUEUE.put, args=((iid, attempt + 1),))
-    t.daemon = True
-    t.start()
-    return
-  log(f"webhook item={iid}: {why} after {WEBHOOK_RETRIES} retries; skipped, the daily reconcile will handle it", "WARNING")
+  def run(self, command, use_model=True, dry_run=False):
+    with self.lock:
+      cfg = self.config()
+      state = State(cfg)
+      model = Model(use_model, self.store)
+      model.examples = build_examples(state, cfg)
+      log("model examples: " + ", ".join(f"{c}={len(v)}" for c, v in model.examples.items()))
+      decisions = classify_all(state, model)
+      if model.failures:
+        log(f"{model.failures} model calls failed; those films stay unclassified until the next run", "WARNING")
+      if command == "report":
+        return report(state, decisions, model)
+      dry_run = env_bool("DRY_RUN") or dry_run
+      if command == "seed":
+        if not dry_run and model.failures:
+          raise SystemExit(f"{model.failures} model calls failed; not seeding")
+        return seed(state, decisions, dry_run)
+      return reconcile(state, decisions, dry_run)
 
+  def reconcile(self, dry_run=False):
+    self.run("reconcile", dry_run=dry_run)
 
-def handle_item(iid, attempt=0):
-  cfg = load_config()
-  with RUN_LOCK:
-    state = State(cfg)
-    film = state.item_film.get(iid)
-    if not film:
-      if any(m["Id"] == iid for m in state.ignored):
-        return skip(iid, "no TMDB id", attempt)
-      return skip(iid, "not found among Jellyfin movies", attempt)
-    model = Model(enabled=True)
-    model.examples = build_examples(state, cfg)
-    decisions = {film.tmdb: classify(film, cfg, model)}
-    apply_films(state, decisions, {film.tmdb}, env_bool("DRY_RUN"), {film.tmdb: f"webhook item={iid}"})
+  def handle_item(self, iid, attempt=0):
+    cfg = self.config()
+    with self.lock:
+      state = State(cfg)
+      film = state.item_film.get(iid)
+      if not film:
+        if any(m["Id"] == iid for m in state.ignored):
+          return self.retry_later(iid, "no TMDB id", attempt)
+        return self.retry_later(iid, "not found among Jellyfin movies", attempt)
+      model = Model(True, self.store)
+      model.examples = build_examples(state, cfg)
+      decisions = {film.tmdb: classify(film, cfg, model)}
+      apply_films(state, decisions, {film.tmdb}, env_bool("DRY_RUN"), {film.tmdb: f"webhook item={iid}"})
 
+  def reevaluate(self, key, dry_run=False):
+    with self.lock:
+      cfg = self.config()
+      state = State(cfg)
+      film = state.films.get(key)
+      if not film:
+        raise SystemExit(f"no Jellyfin movie with TMDB id {key}")
+      model = Model(True, self.store)
+      model.examples = build_examples(state, cfg)
+      decisions = {key: classify(film, cfg, model)}
+      apply_films(state, decisions, {key}, env_bool("DRY_RUN") or dry_run, {key: f"reevaluate tmdb={key}"})
 
-def reevaluate(tmdb, dry_run=False):
-  with RUN_LOCK:
-    cfg = load_config()
-    state = State(cfg)
-    film = state.films.get(tmdb)
-    if not film:
-      raise SystemExit(f"no Jellyfin movie with TMDB id {tmdb}")
-    model = Model(enabled=True)
-    model.examples = build_examples(state, cfg)
-    decisions = {tmdb: classify(film, cfg, model)}
-    apply_films(state, decisions, {tmdb}, env_bool("DRY_RUN") or dry_run, {tmdb: f"reevaluate tmdb={tmdb}"})
+  def valid_key(self, key):
+    return str(int(key)) if re.fullmatch(r"[0-9]+", key or "") else None
 
-
-def run_job(job):
-  jid, kind, by, dry_run, tmdb = job["id"], job["kind"], job["by"], job["dry_run"], job.get("tmdb")
-  log(f"job={jid} {kind} started by={by}" + (f" tmdb={tmdb}" if tmdb else "") + (" (DRY_RUN)" if dry_run else ""))
-  try:
-    if kind == "reconcile":
-      run("reconcile", dry_run=dry_run)
-    else:
-      reevaluate(tmdb, dry_run=dry_run)
-  except SystemExit as e:
-    return log(f"job={jid} failed: {e}", "WARNING")
-  except BaseException as e:
-    return log(f"job={jid} failed: {e!r}", "ERROR")
-  log(f"job={jid} done")
-
-
-def worker():
-  while True:
-    item = QUEUE.get()
-    if isinstance(item, dict):
-      run_job(item)
-      continue
-    iid, attempt = item if isinstance(item, tuple) else (item, 0)
-    try:
-      handle_item(iid, attempt)
-    except BaseException as e:
-      log(f"webhook item={iid} failed: {e!r}", "ERROR")
-
-
-def next_run_at(hour):
-  now = time.time()
-  lt = time.localtime(now)
-  at = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, hour, 0, 0, 0, 0, -1))
-  if at <= now:
-    at = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday + 1, hour, 0, 0, 0, 0, -1))
-  return at
-
-
-def daily():
-  hour = int(os.environ.get("RECONCILE_HOUR", "4"))
-  while True:
-    at = next_run_at(hour)
-    log(f"next reconcile at {time.strftime('%Y-%m-%d %H:%M %Z', time.localtime(at))}")
-    time.sleep(max(0, at - time.time()))
-    log("daily reconcile started")
-    try:
-      run("reconcile")
-    except BaseException as e:
-      log(f"reconcile failed: {e!r}", "ERROR")
-
-
-def serve():
-  class Handler(http.server.BaseHTTPRequestHandler):
-    def reply(self, code, body):
-      data = json.dumps(body).encode()
-      self.send_response(code)
-      self.send_header("Content-Type", "application/json")
-      self.send_header("Content-Length", str(len(data)))
-      self.end_headers()
-      self.wfile.write(data)
-
-    def do_GET(self):
-      if self.path == "/healthz":
-        self.reply(200, {"ok": True, "dry_run": env_bool("DRY_RUN")})
-      else:
-        self.reply(404, {"error": "not found"})
-
-    def do_POST(self):
-      url = urllib.parse.urlparse(self.path)
-      if url.path in ("/reconcile", "/reevaluate"):
-        return self.admin(url)
-      if url.path != "/webhook":
-        return self.reply(404, {"error": "not found"})
-      raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-      try:
-        body = json.loads(raw or b"{}")
-      except ValueError:
-        log(f"webhook rejected 400: body is not JSON: {raw[:200]!r}", "WARNING")
-        return self.reply(400, {"error": "body is not JSON"})
-      iid = str(body.get("ItemId") or "").replace("-", "").lower() if isinstance(body, dict) else ""
-      if not re.fullmatch(r"[0-9a-f]{32}", iid):
-        log(f"webhook rejected 400: no valid ItemId in {str(body)[:200]}", "WARNING")
-        return self.reply(400, {"error": "ItemId missing or invalid"})
-      QUEUE.put(iid)
-      self.reply(202, {"queued": iid})
-      extra = "".join(f" {k.lower()}={body[k]}" for k in ("ItemType", "Year", "Tmdb") if body.get(k))
-      log(f'webhook received 202 item={iid} "{html.unescape(str(body.get("Name", "")))}"{extra}')
-
-    def admin(self, url):
-      kind = url.path.lstrip("/")
-      by = self.headers.get("X-authentik-username", "")
-      if not by:
-        log(f"{kind} rejected 403: no X-authentik-username header", "WARNING")
-        return self.reply(403, {"error": "requests must come through the Authentik proxy"})
-      q = {k: v[-1] for k, v in urllib.parse.parse_qs(url.query).items()}
-      if q.get("dry_run", "false") not in ("true", "false"):
-        return self.reply(400, {"error": "dry_run must be true or false"})
-      job = {"id": os.urandom(4).hex(), "kind": kind, "by": by, "dry_run": q.get("dry_run") == "true" or env_bool("DRY_RUN")}
-      if kind == "reevaluate":
-        if not re.fullmatch(r"[0-9]+", q.get("tmdb", "")):
-          log(f"reevaluate rejected 400 by={by}: tmdb missing or not numeric", "WARNING")
-          return self.reply(400, {"error": "tmdb missing or not numeric"})
-        job["tmdb"] = str(int(q["tmdb"]))
-      log(f"{kind} received 202 job={job['id']} by={by}" + (f" tmdb={job['tmdb']}" if "tmdb" in job else "") + (" (DRY_RUN)" if job["dry_run"] else ""))
-      QUEUE.put(job)
-      self.reply(202, {"job": job["id"], "queued": kind, "dry_run": job["dry_run"]})
-
-    def log_message(self, fmt, *args):
-      if urllib.parse.urlparse(self.path).path not in ("/healthz", "/webhook", "/reconcile", "/reevaluate"):
-        log(fmt % args)
-
-  load_config()
-  server = http.server.ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), Handler)
-  log(f"serving on :{server.server_port} (dry_run={env_bool('DRY_RUN')})")
-  threading.Thread(target=server.serve_forever, daemon=True).start()
-  threading.Thread(target=daily, daemon=True).start()
-  threading.Thread(target=worker, daemon=True).start()
-  while True:
-    time.sleep(3600)
-
-
-def main():
-  p = argparse.ArgumentParser(description="Keep curated Jellyfin collections in sync with Radarr tags")
-  p.add_argument("command", choices=["serve", "report", "seed", "reconcile", "reevaluate"])
-  p.add_argument("--tmdb", type=lambda v: str(int(v)), help="TMDB id of the film to re-evaluate")
-  p.add_argument("--no-model", action="store_true", help="skip Ollama calls; unclear films stay unclassified")
-  args = p.parse_args()
-  if args.command == "serve":
-    serve()
-  elif args.command == "reevaluate":
-    if not args.tmdb:
-      p.error("reevaluate needs --tmdb")
-    reevaluate(args.tmdb)
-  else:
-    run(args.command, use_model=not args.no_model)
-
-
-if __name__ == "__main__":
-  main()
+  def cli(self, command, key=None, no_model=False):
+    if command == "reevaluate":
+      tmdb = self.valid_key(key)
+      if not tmdb:
+        raise SystemExit("reevaluate needs --key <numeric TMDB id>")
+      return self.reevaluate(tmdb)
+    if command not in ("report", "seed", "reconcile"):
+      raise SystemExit(f"unknown collections command {command!r}; use report, seed, reconcile or reevaluate")
+    self.run(command, use_model=not no_model)

@@ -30,8 +30,6 @@ Authentik Embedded Outpost (/outpost.goauthentik.io/auth/envoy)
 
 Both send requests to the same outpost endpoint; `authentik-proxy-token` also forwards the `Authorization` header, so a client that cannot follow a login redirect can authenticate as a service account. Browsers send no `Authorization` header, so web logins behave identically under either component. Use `authentik-proxy` unless something other than a browser needs access.
 
-An app reached only by a CLI can instead carry its own `SecurityPolicy` that forwards `authorization` and not `cookie`, as `media/jellyfin-collections` does.
-
 ### Expanding to additional applications
 
 1. Edit the app's `ks.yaml` to include `authentik-proxy` (or `authentik-proxy-token`, see above):

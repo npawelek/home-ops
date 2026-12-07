@@ -4,7 +4,7 @@
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
-  name: jellyfin-collections
+  name: jellyfin-helpers
 spec:
   chartRef:
     kind: OCIRepository
@@ -15,32 +15,29 @@ spec:
     global:
       createDefaultServiceAccount: false
     controllers:
-      jellyfin-collections:
+      jellyfin-helpers:
+        type: statefulset
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
           app:
             image:
-              repository: public.ecr.aws/docker/library/python
-              tag: 3.15.2-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
-            command:
-              - python3
-              - /app/jellyfin_collections.py
-              - serve
+              repository: ghcr.io/npawelek/jellyfin-helpers
+              tag: 2026.12.6@sha256:7ecd3761f84109f309492b344147a4478e33fca56b47b72b63a1227edc30e416
             envFrom:
               - secretRef:
-                  name: jellyfin-collections-secrets
+                  name: jellyfin-helpers-secrets
             env:
               TZ: ${TIMEZONE}
               DRY_RUN: "false"
-              RECONCILE_HOUR: "4"
               JELLYFIN_URL: http://jellyfin.media.svc.cluster.local:8096
               RADARR_URL: http://radarr.downloads.svc.cluster.local:7878
               RADARR_REMUX_URL: http://radarr-remux.downloads.svc.cluster.local:7878
               OLLAMA_URL: http://ollama.network.svc.cluster.local:11434
               OLLAMA_MODEL: ${OLLAMA_MODEL}
-              PYTHONDONTWRITEBYTECODE: "1"
-              PYTHONUNBUFFERED: "1"
+              http_proxy: ${HTTP_PROXY}
+              https_proxy: ${HTTPS_PROXY}
+              no_proxy: ${NO_PROXY}
             probes:
               startup:
                 enabled: true
@@ -90,11 +87,13 @@ spec:
         runAsNonRoot: true
         runAsUser: 568
         runAsGroup: 568
+        fsGroup: 568
+        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
     service:
       app:
-        controller: jellyfin-collections
+        controller: jellyfin-helpers
         ports:
           http:
             port: *port
@@ -121,10 +120,14 @@ spec:
     persistence:
       app:
         type: configMap
-        name: jellyfin-collections-app
+        name: jellyfin-helpers-app
         globalMounts:
           - path: /app
             readOnly: true
+      data:
+        existingClaim: jellyfin-helpers
+        globalMounts:
+          - path: /data
       tmp:
         type: emptyDir
         globalMounts:

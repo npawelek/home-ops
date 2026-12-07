@@ -14,5 +14,5 @@ resources:
   - ./dispatcharr/ks.yaml
   - ./epg/ks.yaml
   - ./jellyfin/ks.yaml
-  - ./jellyfin-collections/ks.yaml
+  - ./jellyfin-helpers/ks.yaml
   - ./tracearr/ks.yaml

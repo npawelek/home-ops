@@ -4,43 +4,52 @@ version: '3'
 tasks:
 
   collections-report:
-    desc: Print the jellyfin-collections Markdown report (read-only)
-    cmd: kubectl -n media exec deploy/jellyfin-collections -- python3 /app/jellyfin_collections.py report
+    desc: Print the jellyfin-helpers collections report (read-only)
+    cmd: kubectl -n media exec jellyfin-helpers-0 -- python3 /app/main.py collections report
     preconditions:
       - test -f {{.KUBECONFIG}}
       - which kubectl
 
   collections-reconcile:
-    desc: Queue a full jellyfin-collections reconcile in the running service [DRY_RUN=true to preview]
+    desc: Queue a full collections reconcile in the running service [DRY_RUN=true to preview]
     cmds:
-      - task: _collections-job
+      - task: _helpers-job
         vars:
-          REQ: '/reconcile{{if .DRY_RUN}}?dry_run={{.DRY_RUN}}{{end}}'
+          REQ: '/reconcile?module=collections{{if .DRY_RUN}}&dry_run={{.DRY_RUN}}{{end}}'
 
   collections-reevaluate:
     desc: Queue a re-classify of one film in the running service [TMDB=required] [DRY_RUN=true to preview]
     requires:
       vars: [TMDB]
     cmds:
-      - task: _collections-job
+      - task: _helpers-job
         vars:
-          REQ: '/reevaluate?tmdb={{.TMDB}}{{if .DRY_RUN}}&dry_run={{.DRY_RUN}}{{end}}'
+          REQ: '/reevaluate?module=collections&key={{.TMDB}}{{if .DRY_RUN}}&dry_run={{.DRY_RUN}}{{end}}'
 
-  _collections-job:
+  helpers-reconcile:
+    desc: Queue a full reconcile of one jellyfin-helpers module [MODULE=required] [DRY_RUN=true to preview]
+    requires:
+      vars: [MODULE]
+    cmds:
+      - task: _helpers-job
+        vars:
+          REQ: '/reconcile?module={{.MODULE}}{{if .DRY_RUN}}&dry_run={{.DRY_RUN}}{{end}}'
+
+  _helpers-job:
     internal: true
     silent: true
     vars:
       START:
         sh: date -u +%Y-%m-%dT%H:%M:%SZ
-      URL: https://jellyfin-collections.$SECRET_DOMAIN{{.REQ}}
-      LOGS: kubectl -n media logs deploy/jellyfin-collections --since-time={{.START}}
+      URL: https://jellyfin-helpers.$SECRET_DOMAIN{{.REQ}}
+      LOGS: kubectl -n media logs jellyfin-helpers-0 --since-time={{.START}}
     cmd: |
-      resp=$(curl -sS -w '\n%{http_code}' -X POST -u "jellyfin-collections-cli:$JELLYFIN_COLLECTIONS_TOKEN" "{{.URL}}")
+      resp=$(curl -sS -w '\n%{http_code}' -X POST -u "jellyfin-helpers-cli:$JELLYFIN_HELPERS_TOKEN" "{{.URL}}")
       code=$(echo "$resp" | tail -n 1)
       resp=$(echo "$resp" | sed '$d')
       job=$(echo "$resp" | jq -r '.job // empty' 2>/dev/null || true)
       if [ "$code" = 302 ] || [ "$code" = 401 ]; then
-        echo "HTTP $code: Authentik refused the login; check JELLYFIN_COLLECTIONS_TOKEN" >&2
+        echo "HTTP $code: Authentik refused the login; check JELLYFIN_HELPERS_TOKEN" >&2
         exit 1
       fi
       if [ -z "$job" ]; then echo "request not accepted (HTTP $code): $resp" >&2; exit 1; fi
@@ -59,5 +68,5 @@ tasks:
     preconditions:
       - test -f {{.KUBECONFIG}}
       - which kubectl curl jq
-      - sh: test -n "$JELLYFIN_COLLECTIONS_TOKEN" && test "$JELLYFIN_COLLECTIONS_TOKEN" != null
-        msg: JELLYFIN_COLLECTIONS_TOKEN is not set; add it to env.sops.yaml
+      - sh: test -n "$JELLYFIN_HELPERS_TOKEN" && test "$JELLYFIN_HELPERS_TOKEN" != null
+        msg: JELLYFIN_HELPERS_TOKEN is not set; add it to env.sops.yaml

@@ -2,13 +2,17 @@
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: &app jellyfin-collections
+  name: &app jellyfin-helpers
 spec:
   targetNamespace: media
   commonMetadata:
     labels:
       app.kubernetes.io/name: *app
-  path: ./kubernetes/apps/media/jellyfin-collections/app
+  dependsOn:
+    - name: nfs-pvc-media
+    - name: longhorn
+      namespace: longhorn-system
+  path: ./kubernetes/apps/media/jellyfin-helpers/app
   prune: true
   sourceRef:
     kind: GitRepository
@@ -26,3 +30,5 @@ spec:
         name: cluster-secrets
       - kind: ConfigMap
         name: cluster-settings
+  components:
+    - ../../../../components/authentik-proxy-token
