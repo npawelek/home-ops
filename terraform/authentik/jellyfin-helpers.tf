@@ -40,33 +40,3 @@ resource "authentik_policy_binding" "jellyfin_helpers_admins_access" {
   group  = data.authentik_group.authentik_admins.id
   order  = 1
 }
-
-moved {
-  from = authentik_provider_proxy.jellyfin_collections
-  to   = authentik_provider_proxy.jellyfin_helpers
-}
-
-moved {
-  from = authentik_application.jellyfin_collections
-  to   = authentik_application.jellyfin_helpers
-}
-
-moved {
-  from = authentik_outpost_provider_attachment.jellyfin_collections
-  to   = authentik_outpost_provider_attachment.jellyfin_helpers
-}
-
-moved {
-  from = authentik_user.jellyfin_collections_cli
-  to   = authentik_user.jellyfin_helpers_cli
-}
-
-moved {
-  from = authentik_policy_binding.jellyfin_collections_cli_access
-  to   = authentik_policy_binding.jellyfin_helpers_cli_access
-}
-
-moved {
-  from = authentik_policy_binding.jellyfin_collections_admins_access
-  to   = authentik_policy_binding.jellyfin_helpers_admins_access
-}
