@@ -77,6 +77,23 @@ def probe_id(path):
   return found if YOUTUBE_ID.fullmatch(found) else None
 
 
+def tag(src, dst, yid):
+  r = subprocess.run(
+    ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", src, "-map", "0:v", "-map", "0:a?", "-c", "copy",
+     "-map_metadata", "-1", "-map_chapters", "-1", "-metadata", f"YOUTUBE_ID={yid}", "-f", "matroska", dst],
+    capture_output=True, text=True, timeout=600)
+  if r.returncode != 0:
+    if os.path.exists(dst):
+      os.remove(dst)
+    return "ffmpeg: " + error_line(r.stderr)
+  with open(dst, "rb") as f:
+    os.fsync(f.fileno())
+  if probe_id(dst) != yid:
+    os.remove(dst)
+    return "ffprobe cannot read YOUTUBE_ID back"
+  return None
+
+
 def movie_title(m):
   return f"{m['title']} ({m['year']})" if m.get("year") else m["title"]
 
@@ -237,16 +254,9 @@ class TrailersModule(Module):
       if r.returncode != 0 or len(out) != 1:
         text = r.stderr + r.stdout
         return self.failed(m, key, wanted, classify(text), error_line(text))
-      r = subprocess.run(
-        ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", out[0], "-map", "0:v", "-map", "0:a?", "-c", "copy",
-         "-map_metadata", "-1", "-map_chapters", "-1", "-metadata", f"YOUTUBE_ID={wanted}", "-f", "matroska", tmp],
-        capture_output=True, text=True, timeout=600)
-      if r.returncode != 0:
-        if os.path.exists(tmp):
-          os.remove(tmp)
-        return self.failed(m, key, wanted, "other", "ffmpeg: " + error_line(r.stderr))
-      with open(tmp, "rb") as f:
-        os.fsync(f.fileno())
+      err = tag(out[0], tmp, wanted)
+      if err:
+        return self.failed(m, key, wanted, "other", err)
       size = os.path.getsize(tmp)
       os.replace(tmp, path)
     finally:
@@ -286,7 +296,7 @@ class TrailersModule(Module):
     with self.lock:
       lib = Library(self.config())
       order = ("adopted", "would adopt", "already owned", "awaiting migration", "no tag", "no trailer", "no folder")
-      self.each(self.movies(lib, None), lambda m: self.adopt(m, dry_run), "rebuild", order, dry_run)
+      self.each(self.movies(lib, None, with_file=False), lambda m: self.adopt(m, dry_run), "rebuild", order, dry_run)
 
   def adopt(self, m, dry_run):
     key = str(m["tmdbId"])
@@ -337,34 +347,47 @@ class TrailersModule(Module):
     if not legacy:
       return
     count = lambda k, n=1: stats.__setitem__(k, stats.get(k, 0) + n)
-    users = [os.path.basename(p) for p in found if p not in legacy]
+    owned = [p for p in found if p not in legacy and self.store.owned(self.name, p)]
+    users = [os.path.basename(p) for p in found if p not in legacy and p not in owned]
     if users:
       log(f"trailers: {movie_label(m)} also has {', '.join(users)}; its old trailers are left alone")
       return count("left alone")
-    cands = candidates(m, cfg["overrides"].get(key) or {}, lib.remote.get(key, []))
-    ranked = sorted((cands.index(legacy_id(p)), p) for p in legacy if legacy_id(p) in cands)
-    keep = ranked[0][1] if ranked else max(legacy, key=os.path.getmtime)
-    target = os.path.join(folder, "trailer" + os.path.splitext(keep)[1].lower())
-    drop = [p for p in legacy if p != keep]
     rel = lambda p: os.path.relpath(p, os.path.dirname(folder))
     mark = "would " if dry_run else ""
-    why = "first candidate" if ranked and ranked[0][0] == 0 else f"candidate {ranked[0][0] + 1}" if ranked else "newest"
-    log(f"trailers: {mark}rename {rel(keep)} → {os.path.basename(target)} ({why})")
+    target = os.path.join(folder, TRAILER)
+    tmp = os.path.join(folder, TMP)
+    if owned:
+      keep, drop = None, legacy
+      log(f"trailers: {movie_label(m)} already has {os.path.basename(owned[0])}; {mark}finish an interrupted migration")
+    else:
+      cands = candidates(m, cfg["overrides"].get(key) or {}, lib.remote.get(key, []))
+      ranked = sorted((cands.index(legacy_id(p)), p) for p in legacy if legacy_id(p) in cands)
+      keep = ranked[0][1] if ranked else max(legacy, key=os.path.getmtime)
+      drop = [p for p in legacy if p != keep]
+      why = "first candidate" if ranked and ranked[0][0] == 0 else f"candidate {ranked[0][0] + 1}" if ranked else "newest"
+      log(f"trailers: {mark}tag YOUTUBE_ID={legacy_id(keep)} and move {rel(keep)} → {TRAILER} ({why})")
     for p in drop:
       log(f"trailers: {mark}delete {rel(p)}")
     if dry_run:
       count("would migrate")
       return count("duplicates to delete", len(drop)) if drop else None
-    tp = trickplay(keep)
-    os.rename(keep, target)
-    if os.path.isdir(tp):
+    if keep:
+      if os.path.exists(tmp):
+        os.remove(tmp)
+      err = tag(keep, tmp, legacy_id(keep))
+      if err:
+        log(f"trailers: {movie_label(m)}: {rel(keep)} not migrated: {err}", "WARNING")
+        return count("error")
+      os.replace(tmp, target)
+      self.store.own(self.name, key, target, legacy_id(keep))
+      shutil.rmtree(trickplay(keep), ignore_errors=True)
       shutil.rmtree(trickplay(target), ignore_errors=True)
-      os.rename(tp, trickplay(target))
-    self.store.own(self.name, key, target, legacy_id(keep))
+      os.remove(keep)
     for p in drop:
       os.remove(p)
       shutil.rmtree(trickplay(p), ignore_errors=True)
-    detail = f"{os.path.basename(keep)} → {os.path.basename(target)}" + (f"; deleted {len(drop)} duplicate(s)" if drop else "")
+    head = f"{os.path.basename(keep)} → {TRAILER} with YOUTUBE_ID={legacy_id(keep)}" if keep else "finished an interrupted migration"
+    detail = head + (f"; deleted {len(drop)} duplicate(s)" if drop else "")
     self.store.event(self.name, key, "migrated", detail, actor())
     count("migrated")
     if drop:
@@ -448,8 +471,6 @@ class TrailersModule(Module):
     if command == "rebuild":
       return self.rebuild(dry_run)
     if command == "migrate":
-      if not dry_run and self.dry_run():
-        raise SystemExit("migrate --apply needs the trailers module's dry_run off in config.json")
       return self.migrate(dry_run, only)
     if command != "reconcile":
       raise SystemExit(f"unknown trailers command {command!r}; use reconcile [--key <tmdbId>] [--apply], migrate [--key] [--apply] or rebuild [--apply]")
