@@ -733,6 +733,8 @@ def reconcile(state, decisions, dry_run):
         continue
       remove.append(iid)
     rename = next((b for b, m in state.renames if m is mc), None)
+    order = jf.get(f"/Items/{box['Id']}", userId=jf.user_id).get("DisplayOrder") if box else None
+    reorder = bool(box) and order != mc["display_order"]
     rows = []
     for iid in add:
       if iid in t["franchises"]:
@@ -747,8 +749,8 @@ def reconcile(state, decisions, dry_run):
       else:
         rows.append((c.get("Name") or "", f"remove {item_ref(state, c)} — {why_not(state, mc, decisions, c)}"))
     if not dry_run:
-      if rename:
-        update_item(jf, rename["Id"], {"Name": name, "ForcedSortName": mc["sort_title"]})
+      if rename or reorder:
+        update_item(jf, box["Id"], {"Name": name, "ForcedSortName": mc["sort_title"], "DisplayOrder": mc["display_order"]})
       if not box and want:
         res = jf.request("POST", "/Collections", params={"Name": name, "Ids": ",".join(want[:50])})
         box = {"Id": res["Id"], "Name": name}
@@ -760,13 +762,15 @@ def reconcile(state, decisions, dry_run):
         edit_members(jf, "DELETE", box["Id"], remove)
     if rename:
       log(f'{name}: rename "{rename["Name"]}" to "{name}" (sort title {mc["sort_title"]}){suffix}')
+    if reorder:
+      log(f"{name}: display order {order or 'unset'} → {mc['display_order']}{suffix}")
     if not state.managed[name]:
       log(f"{name}: create collection (sort title {mc['sort_title']}, display order {mc['display_order']}){suffix}" if want else f"{name}: missing in Jellyfin; nothing qualifies, so not created")
     for _, r in sorted(rows, key=lambda x: x[0].lower()):
       log(f"{name}: {r}{suffix}")
     for iid in kept:
       log(f"{name}: keep {film_ref(state, state.item_film[iid])} for now — {mc['category']} unclassified", "WARNING")
-    changes = len(rows) + (1 if rename else 0) + (1 if not state.managed[name] and want else 0)
+    changes = len(rows) + (1 if rename else 0) + (1 if reorder else 0) + (1 if not state.managed[name] and want else 0)
     if not changes:
       log(f"{name}: no changes")
     total += changes

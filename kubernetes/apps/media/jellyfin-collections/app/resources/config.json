@@ -3,7 +3,7 @@
     {
       "name": "Kid Collection",
       "sort_title": "0_ Kid Collection",
-      "display_order": "PremiereDate",
+      "display_order": "SortName",
       "category": "kids",
       "exclude": [
         "shorts",
@@ -29,7 +29,7 @@
     {
       "name": "Shorts Collection",
       "sort_title": "0_Shorts Collection",
-      "display_order": "PremiereDate",
+      "display_order": "SortName",
       "category": "shorts",
       "exclude": [],
       "copy": "preferred",
@@ -40,7 +40,7 @@
       "sort_title": "1_Christmas Picks",
       "adopt_name": "Christmas Collection",
       "adopt_sort_prefix": "1_",
-      "display_order": "PremiereDate",
+      "display_order": "SortName",
       "category": "christmas",
       "exclude": [
         "shorts"
@@ -53,7 +53,7 @@
       "sort_title": "1_Halloween Picks",
       "adopt_name": "Halloween Collection",
       "adopt_sort_prefix": "1_",
-      "display_order": "PremiereDate",
+      "display_order": "SortName",
       "category": "halloween",
       "exclude": [
         "shorts"
