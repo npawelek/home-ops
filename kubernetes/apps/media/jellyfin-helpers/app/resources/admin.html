@@ -20,16 +20,22 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 16px; max-width: 1100px; margin: 0 auto; }
-  header h1 { font-size: 20px; margin: 0; }
-  header .who { color: var(--muted); margin-left: auto; }
-  main { max-width: 1100px; margin: 0 auto; padding: 0 16px 80px; display: grid; gap: 16px; }
+  a { color: var(--accent); }
+  header { max-width: 1100px; margin: 0 auto; padding: 16px 16px 0; }
+  .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  .top h1 { font-size: 20px; margin: 0; }
+  .top .who { color: var(--muted); margin-left: auto; }
+  nav { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); margin-top: 12px; }
+  nav a { padding: 8px 12px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; text-transform: capitalize; white-space: nowrap; }
+  nav a.active { color: var(--text); border-bottom-color: var(--accent); }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px 16px 80px; display: grid; gap: 16px; }
   section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
   section h2 { font-size: 16px; margin: 0 0 12px; }
-  h3 { font-size: 14px; margin: 16px 0 8px; text-transform: capitalize; }
+  h3 { font-size: 14px; margin: 16px 0 8px; }
   .muted { color: var(--muted); }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .spread { justify-content: space-between; }
+  .cap { text-transform: capitalize; }
   button, select, input { font: inherit; color: inherit; }
   button { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
   button:hover { border-color: var(--accent); }
@@ -38,24 +44,28 @@
   button.link { border: 0; padding: 0; background: none; color: var(--accent); text-align: left; }
   button:disabled { opacity: .5; cursor: default; }
   select, input { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 5px 8px; min-width: 0; }
-  input[type=search], input.grow { flex: 1 1 180px; }
+  input.grow { flex: 1 1 180px; }
   .table { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; font-size: 14px; }
   th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { color: var(--muted); font-weight: 500; white-space: nowrap; }
   td.nowrap { white-space: nowrap; }
   .pill { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--code); color: var(--muted); white-space: nowrap; }
-  .pill.running, .pill.queued { background: var(--warn-bg); color: var(--warn); }
-  .pill.failed { background: var(--bad-bg); color: var(--bad); }
-  .pill.done { background: var(--ok-bg); color: var(--ok); }
-  .pill.dry { background: var(--code); color: var(--muted); }
-  .modules { display: grid; gap: 8px; }
-  .module { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .module:last-child { border-bottom: 0; }
-  .module b { text-transform: capitalize; }
+  .pill.running, .pill.queued, .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.failed, .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .pill.done, .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  .card { display: grid; gap: 8px; align-content: start; }
+  .card h2 { margin: 0; text-transform: capitalize; }
+  .card h2 a { color: inherit; }
+  .stats { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .stat b { font-variant-numeric: tabular-nums; }
   .jobs { display: grid; gap: 4px; }
   .job summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 4px 0; }
   .job summary::-webkit-details-marker { display: none; }
+  details.group { border-top: 1px solid var(--line); }
+  details.group:first-child { border-top: 0; }
+  details.group > summary { cursor: pointer; padding: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
   pre { background: var(--code); border-radius: 6px; padding: 10px; margin: 6px 0 10px; max-height: 420px; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
   pre .WARNING { color: var(--warn); }
   pre .ERROR { color: var(--bad); }
@@ -69,40 +79,29 @@
 </head>
 <body>
 <header>
-  <h1>Jellyfin Helpers</h1>
-  <span id="global" class="muted"></span>
-  <span class="who" id="who"></span>
+  <div class="top">
+    <h1>Jellyfin Helpers</h1>
+    <span id="global" class="pill warn" hidden></span>
+    <span class="who" id="who"></span>
+  </div>
+  <nav id="nav"></nav>
 </header>
-<main>
-  <section>
-    <h2>Modules</h2>
-    <div class="modules" id="modules"><div class="empty">Loading…</div></div>
-  </section>
-  <section>
-    <div class="row spread"><h2>Jobs</h2><span class="muted">Click a job to see its log</span></div>
-    <div class="jobs" id="jobs"></div>
-  </section>
-  <section>
-    <h2>Needs attention</h2>
-    <div id="attention"></div>
-  </section>
-  <section>
-    <h2>Look up an item</h2>
-    <div class="row">
-      <select id="lookup-module" aria-label="Module"></select>
-      <input type="search" id="lookup-q" placeholder="Title or ID" autocomplete="off">
-    </div>
-    <div class="results" id="results"></div>
-    <div id="detail"></div>
-  </section>
-  <section>
-    <div class="row spread"><h2>Overrides</h2><input type="search" id="ov-filter" placeholder="Filter" aria-label="Filter overrides"></div>
-    <div id="overrides"></div>
-  </section>
-</main>
+<main id="main"><section class="empty">Loading…</section></main>
 <div id="toast" role="status"></div>
 <script>
-const state = { modules: [], jobs: [], open: new Set(), nodes: {}, overrides: {}, selected: null };
+const REASONS = {
+  network: "Network error or busy server; retried after 1 h, 6 h, 24 h, 72 h, then weekly.",
+  bot_check: "YouTube asked for a bot check; retried with backoff.",
+  other: "Unexpected answer; retried with backoff. The message says what happened.",
+  age_restricted: "Age-restricted video; needs a different source or skip.",
+  private: "Private video; needs a different source or skip.",
+  no_source: "No source known; add one as an override or skip.",
+  unavailable: "Video unavailable; checked again every 30 days.",
+  geo_blocked: "Not available in this country; checked again every 30 days.",
+  not_found: "The source has nothing for this item; checked again every 30 days.",
+};
+const REASON_ORDER = Object.keys(REASONS);
+const state = { modules: [], jobs: [], open: new Set(), nodes: {}, selected: null, page: "overview", overrides: [] };
 const $ = (id) => document.getElementById(id);
 
 function h(tag, attrs, ...kids) {
@@ -144,13 +143,11 @@ async function api(method, url, body) {
   return data;
 }
 
-function qs(params) {
-  return new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== "")).toString();
-}
-
-function moduleNamed(name) {
-  return state.modules.find((m) => m.name === name);
-}
+const qs = (params) => new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== "")).toString();
+const moduleNamed = (name) => state.modules.find((m) => m.name === name);
+const when = (t) => (t || "").slice(5, 16).replace("T", " ");
+const total = (obj) => Object.values(obj || {}).reduce((a, b) => a + b, 0);
+const reasonRank = (r) => (REASON_ORDER.includes(r) ? REASON_ORDER.indexOf(r) : REASON_ORDER.length);
 
 async function startJob(kind, module, key, dryRun) {
   const what = `${kind} ${module}${key ? " " + key : ""}`;
@@ -163,21 +160,39 @@ async function startJob(kind, module, key, dryRun) {
   } catch (e) { toast(e.message, true); }
 }
 
-function renderModules() {
-  const box = $("modules");
-  box.replaceChildren(...state.modules.map((m) => h("div", { class: "module" },
-    h("div", {}, h("b", {}, m.name), " ",
-      m.dry_run ? h("span", { class: "pill dry" }, "dry run") : null,
-      h("div", { class: "muted" }, `Daily reconcile at ${String(m.reconcile_hour).padStart(2, "0")}:00 · next ${m.next_run}`)),
-    h("div", { class: "row" },
-      h("button", { onclick: () => startJob("reconcile", m.name, null, true) }, "Dry run"),
-      h("button", { class: "primary", onclick: () => startJob("reconcile", m.name, null, false) }, "Reconcile")))));
-  const sel = $("lookup-module");
-  sel.replaceChildren(...state.modules.map((m) => h("option", { value: m.name }, m.name)));
+function stats(m) {
+  const items = [["overrides", m.overrides], ["need attention", total(m.attention)]];
+  if (m.files || m.name !== "collections") items.push(["files managed", m.files]);
+  return h("div", { class: "stats" }, items.map(([label, n]) => h("span", { class: "stat" }, h("b", {}, n), " ", h("span", { class: "muted" }, label))));
 }
 
-function jobTitle(j) {
-  return [j.module, j.kind, j.key].filter(Boolean).join(" ");
+function lastRun(m) {
+  const r = m.last_run;
+  return h("div", { class: "muted" }, r ? `Last run ${when(r.at)} by ${r.actor}: ${r.detail}` : "No run recorded yet.",
+    h("br"), `Daily at ${String(m.reconcile_hour).padStart(2, "0")}:00 · next ${m.next_run}`);
+}
+
+function actions(m) {
+  return h("div", { class: "row" },
+    h("button", { onclick: () => startJob("reconcile", m.name, null, true) }, "Dry run"),
+    h("button", { class: "primary", onclick: () => startJob("reconcile", m.name, null, false), disabled: m.dry_run || null,
+      title: m.dry_run ? "This module is in dry run; turn it off in the config to apply changes" : null }, "Reconcile"),
+    m.rebuildable ? [
+      h("button", { onclick: () => startJob("rebuild", m.name, null, true), title: "Find existing files this module can take over" }, "Rebuild (dry run)"),
+      h("button", { onclick: () => startJob("rebuild", m.name, null, false), title: "Take over matching existing files; changes no files" }, "Rebuild"),
+    ] : null);
+}
+
+const modePill = (m) => (m.dry_run ? h("span", { class: "pill warn" }, "dry run") : h("span", { class: "pill ok" }, "live"));
+
+// ---------- jobs ----------
+
+function jobSummary(j, showModule) {
+  return h("summary", {},
+    h("span", { class: "pill " + j.status }, j.status),
+    h("b", {}, [showModule ? j.module : null, j.kind, j.key].filter(Boolean).join(" ")),
+    j.dry_run ? h("span", { class: "pill" }, "dry run") : null,
+    h("span", { class: "muted" }, `by ${j.by} · ${when(j.started_at || j.queued_at)}`));
 }
 
 function renderLines(lines) {
@@ -187,31 +202,25 @@ function renderLines(lines) {
   }) : "No output yet.");
 }
 
-function jobSummary(j) {
-  return h("summary", {},
-    h("span", { class: "pill " + j.status }, j.status),
-    h("b", {}, jobTitle(j)),
-    j.dry_run ? h("span", { class: "pill dry" }, "dry run") : null,
-    h("span", { class: "muted" }, `by ${j.by} · ${(j.started_at || j.queued_at).slice(5, 16).replace("T", " ")}`));
-}
-
 function renderJobs() {
   const box = $("jobs");
-  if (!state.jobs.length) return box.replaceChildren(h("div", { class: "empty" }, "No jobs since the service started."));
-  const nodes = state.jobs.map((j) => {
+  if (!box) return;
+  const all = state.page === "overview";
+  const jobs = state.jobs.filter((j) => all || j.module === state.page).slice(0, all ? 10 : 50);
+  if (!jobs.length) return box.replaceChildren(h("div", { class: "empty" }, "No jobs since the service started."));
+  box.replaceChildren(...jobs.map((j) => {
     let d = state.nodes[j.id];
     if (!d) {
-      d = state.nodes[j.id] = h("details", { class: "job", open: state.open.has(j.id) }, jobSummary(j));
+      d = state.nodes[j.id] = h("details", { class: "job", open: state.open.has(j.id) || null }, jobSummary(j, all));
       d.addEventListener("toggle", () => {
         if (d.open) { state.open.add(j.id); fillJob(d, j); } else state.open.delete(j.id);
       });
     } else {
-      d.querySelector("summary").replaceWith(jobSummary(j));
+      d.querySelector("summary").replaceWith(jobSummary(j, all));
     }
     if (d.open && (!d.dataset.final || j.status === "queued" || j.status === "running")) fillJob(d, j);
     return d;
-  });
-  box.replaceChildren(...nodes);
+  }));
 }
 
 async function fillJob(d, j) {
@@ -234,7 +243,7 @@ async function fillJob(d, j) {
   finally { d.loading = false; }
 }
 
-let jobsTimer;
+let jobsTimer, wasBusy = false;
 async function loadJobs() {
   clearTimeout(jobsTimer);
   try {
@@ -242,25 +251,46 @@ async function loadJobs() {
     renderJobs();
   } catch (e) { toast(e.message, true); }
   const busy = state.jobs.some((j) => j.status === "queued" || j.status === "running");
+  if (wasBusy && !busy) refreshStatus();
+  wasBusy = busy;
   jobsTimer = setTimeout(loadJobs, busy ? 2000 : 15000);
 }
 
-async function loadAttention() {
-  const box = $("attention");
+async function refreshStatus() {
   try {
-    const rows = await api("GET", "/api/attention");
+    state.modules = (await api("GET", "/api/status")).modules;
+  } catch (e) { return; }
+  const m = moduleNamed(state.page);
+  if (!m) return renderCards();
+  if ($("module-head")) $("module-head").replaceWith(moduleHead(m));
+  loadAttention(m.name);
+}
+
+// ---------- needs attention ----------
+
+async function loadAttention(module) {
+  const box = $("attention");
+  if (!box) return;
+  try {
+    const rows = await api("GET", "/api/attention?" + qs({ module }));
     if (!rows.length) return box.replaceChildren(h("div", { class: "empty" }, "Nothing needs attention."));
-    box.replaceChildren(h("div", { class: "table" }, h("table", {},
-      h("thead", {}, h("tr", {}, ["Module", "Item", "Reason", "Message", "Attempts", "Last seen", "Next try", ""].map((c) => h("th", {}, c)))),
-      h("tbody", {}, rows.map((r) => h("tr", {},
-        h("td", {}, r.module),
-        h("td", {}, h("button", { class: "link", onclick: () => selectItem(r.module, r.key) }, r.title || r.key), r.title ? h("div", { class: "muted" }, r.key) : null),
-        h("td", {}, h("span", { class: "pill failed" }, r.reason)),
-        h("td", {}, r.message),
-        h("td", {}, r.attempts),
-        h("td", { class: "nowrap" }, (r.last_at || "").slice(0, 16).replace("T", " ")),
-        h("td", { class: "nowrap" }, (r.next_at || "never").slice(0, 16).replace("T", " ")),
-        h("td", {}, h("button", { onclick: () => retry(r.module, r.key) }, "Retry now"))))))));
+    const groups = {};
+    for (const r of rows) (groups[r.reason] = groups[r.reason] || []).push(r);
+    const order = Object.keys(groups).sort((a, b) => reasonRank(a) - reasonRank(b));
+    box.replaceChildren(...order.map((reason) => {
+      const list = groups[reason];
+      return h("details", { class: "group", open: list.length <= 10 || null },
+        h("summary", {}, h("span", { class: "pill bad" }, reason), h("b", {}, list.length), h("span", { class: "muted" }, REASONS[reason] || "")),
+        h("div", { class: "table" }, h("table", {},
+          h("thead", {}, h("tr", {}, ["Item", "Message", "Attempts", "Last seen", "Next try", ""].map((c) => h("th", {}, c)))),
+          h("tbody", {}, list.map((r) => h("tr", {},
+            h("td", {}, h("button", { class: "link", onclick: () => selectItem(r.module, r.key) }, r.title || r.key), r.title ? h("div", { class: "muted" }, r.key) : null),
+            h("td", {}, r.message),
+            h("td", {}, r.attempts),
+            h("td", { class: "nowrap" }, when(r.last_at)),
+            h("td", { class: "nowrap" }, r.next_at ? when(r.next_at) : "when the source changes"),
+            h("td", {}, h("button", { onclick: () => retry(r.module, r.key) }, "Retry now"))))))));
+    }));
   } catch (e) { box.replaceChildren(h("div", { class: "empty" }, e.message)); }
 }
 
@@ -268,9 +298,11 @@ async function retry(module, key) {
   try {
     await api("POST", "/api/retry?" + qs({ module, key }));
     toast(`${key} will be retried on the next ${module} run`);
-    loadAttention();
+    loadAttention(module);
   } catch (e) { toast(e.message, true); }
 }
+
+// ---------- overrides ----------
 
 function overrideForm(module, key) {
   const m = moduleNamed(module);
@@ -288,8 +320,8 @@ function overrideForm(module, key) {
       await api("PUT", `/api/overrides/${module}/${encodeURIComponent(k)}`, body);
       toast(`Saved. It takes effect on the next run; reevaluate ${k} to apply it now.`);
       form.reset();
-      await loadOverrides();
-      if (state.selected && state.selected.module === module && state.selected.key === k) selectItem(module, k);
+      await loadOverrides(module);
+      if (state.selected && state.selected.key === k) selectItem(module, k);
     } catch (e) { toast(e.message, true); }
   });
   return form;
@@ -298,13 +330,12 @@ function overrideForm(module, key) {
 async function removeOverride(module, row) {
   const m = moduleNamed(module);
   const ident = Object.fromEntries(m.fields.filter((f) => f.options && f.name !== "action").map((f) => [f.name, row[f.name]]));
-  const label = row.title || row.key;
-  if (!confirm(`Remove the ${module} override for ${label}?`)) return;
+  if (!confirm(`Remove the ${module} override for ${row.title || row.key}?`)) return;
   try {
     await api("DELETE", `/api/overrides/${module}/${encodeURIComponent(row.key)}?` + qs(ident));
     toast(`Removed. Reevaluate ${row.key} to apply it now.`);
-    await loadOverrides();
-    if (state.selected && state.selected.module === module && state.selected.key === row.key) selectItem(module, row.key);
+    await loadOverrides(module);
+    if (state.selected && state.selected.key === row.key) selectItem(module, row.key);
   } catch (e) { toast(e.message, true); }
 }
 
@@ -313,36 +344,36 @@ function overrideTable(module, rows, compact) {
   const cols = m.fields.filter((f) => f.name !== "note").map((f) => f.name);
   if (!rows.length) return h("div", { class: "empty" }, "No overrides.");
   return h("div", { class: "table" }, h("table", {},
-    h("thead", {}, h("tr", {}, compact ? null : h("th", {}, "Item"), cols.map((c) => h("th", {}, c)), h("th", {}, "Note"), h("th", {}, "Changed"), h("th", {}))),
+    h("thead", {}, h("tr", {}, compact ? null : h("th", {}, "Item"), cols.map((c) => h("th", { class: "cap" }, c)), h("th", {}, "Note"), h("th", {}, "Changed"), h("th", {}))),
     h("tbody", {}, rows.map((r) => h("tr", {},
       compact ? null : h("td", {}, h("button", { class: "link", onclick: () => selectItem(module, r.key) }, r.title || r.key), r.title ? h("div", { class: "muted" }, r.key) : null),
-      cols.map((c) => h("td", { class: "nowrap" }, r[c] || "")),
+      cols.map((c) => h("td", { class: c === "url" ? null : "nowrap" }, r[c] || "")),
       h("td", {}, r.note || ""),
       h("td", { class: "nowrap muted" }, r.by ? `${r.by} · ${(r.at || "").slice(0, 10)}` : "from git"),
       h("td", {}, h("button", { class: "danger", onclick: () => removeOverride(module, r) }, "Remove")))))));
 }
 
-async function loadOverrides() {
-  try { state.overrides = await api("GET", "/api/overrides"); }
-  catch (e) { return $("overrides").replaceChildren(h("div", { class: "empty" }, e.message)); }
-  renderOverrides();
+async function loadOverrides(module) {
+  try { state.overrides = (await api("GET", "/api/overrides"))[module] || []; }
+  catch (e) { return $("overrides") && $("overrides").replaceChildren(h("div", { class: "empty" }, e.message)); }
+  renderOverrides(module);
 }
 
-function renderOverrides() {
-  const f = $("ov-filter").value.trim().toLowerCase();
-  const parts = [];
-  for (const m of state.modules) {
-    const rows = (state.overrides[m.name] || []).filter((r) => !f || Object.values(r).some((v) => String(v).toLowerCase().includes(f)));
-    parts.push(h("h3", {}, `${m.name} (${rows.length})`), overrideForm(m.name), overrideTable(m.name, rows));
-  }
-  $("overrides").replaceChildren(...parts);
+function renderOverrides(module) {
+  const box = $("overrides");
+  if (!box) return;
+  const f = ($("ov-filter").value || "").trim().toLowerCase();
+  const rows = state.overrides.filter((r) => !f || Object.values(r).some((v) => String(v).toLowerCase().includes(f)));
+  box.replaceChildren(overrideForm(module), overrideTable(module, rows));
 }
+
+// ---------- look up ----------
 
 let searchTimer;
-function search() {
+function search(module) {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(async () => {
-    const module = $("lookup-module").value, q = $("lookup-q").value.trim();
+    const q = $("lookup-q").value.trim();
     const box = $("results");
     if (!q) return box.replaceChildren();
     box.replaceChildren(h("div", { class: "empty" }, "Searching…"));
@@ -356,19 +387,22 @@ function search() {
 }
 
 async function selectItem(module, key) {
+  if (state.page !== module) {
+    history.replaceState(null, "", "#/" + module);
+    route();
+  }
   state.selected = { module, key };
   const box = $("detail");
   box.replaceChildren(h("div", { class: "detail empty" }, "Loading…"));
-  $("lookup-module").value = module;
   box.scrollIntoView({ behavior: "smooth", block: "nearest" });
   try {
     const d = await api("GET", "/api/history?" + qs({ module, key }));
     box.replaceChildren(h("div", { class: "detail" },
       h("div", { class: "row spread" },
-        h("div", {}, h("b", {}, d.title || key), " ", h("span", { class: "muted" }, `${module} · ${key}`)),
+        h("div", {}, h("b", {}, d.title || key), " ", h("span", { class: "muted" }, key)),
         h("div", { class: "row" },
           h("button", { onclick: () => startJob("reevaluate", module, key, true) }, "Reevaluate (dry run)"),
-          h("button", { class: "primary", onclick: () => startJob("reevaluate", module, key, false) }, "Reevaluate"))),
+          h("button", { class: "primary", onclick: () => startJob("reevaluate", module, key, false), disabled: moduleNamed(module).dry_run || null }, "Reevaluate"))),
       h("h3", {}, "Overrides"),
       overrideTable(module, d.overrides, true),
       overrideForm(module, key),
@@ -376,9 +410,65 @@ async function selectItem(module, key) {
       d.history.length ? h("div", { class: "table" }, h("table", {},
         h("thead", {}, h("tr", {}, ["When", "Action", "Detail", "By"].map((c) => h("th", {}, c)))),
         h("tbody", {}, d.history.map((e) => h("tr", {},
-          h("td", { class: "nowrap" }, e.at.slice(0, 16).replace("T", " ")), h("td", {}, e.action), h("td", {}, e.detail), h("td", {}, e.actor))))))
+          h("td", { class: "nowrap" }, when(e.at)), h("td", {}, e.action), h("td", {}, e.detail), h("td", {}, e.actor))))))
         : h("div", { class: "empty" }, "No history for this item.")));
   } catch (e) { box.replaceChildren(h("div", { class: "detail empty" }, e.message)); }
+}
+
+// ---------- pages ----------
+
+function renderCards() {
+  const box = $("cards");
+  if (!box) return;
+  box.replaceChildren(...state.modules.map((m) => h("section", { class: "card" },
+    h("div", { class: "row spread" }, h("h2", {}, h("a", { href: "#/" + m.name }, m.name)), modePill(m)),
+    stats(m),
+    total(m.attention) ? h("div", { class: "row" }, Object.entries(m.attention).sort(([a], [b]) => reasonRank(a) - reasonRank(b))
+      .map(([r, n]) => h("span", { class: "pill bad" }, `${r} ${n}`))) : null,
+    lastRun(m),
+    actions(m))));
+}
+
+function moduleHead(m) {
+  return h("section", { id: "module-head", class: "card" },
+    h("div", { class: "row spread" }, h("h2", {}, m.name), modePill(m)),
+    stats(m), lastRun(m), actions(m));
+}
+
+function jobsSection(title) {
+  return h("section", {}, h("div", { class: "row spread" }, h("h2", {}, title), h("span", { class: "muted" }, "Click a job to see its log")), h("div", { class: "jobs", id: "jobs" }));
+}
+
+function route() {
+  const name = decodeURIComponent((location.hash.match(/^#\/(.+)$/) || [])[1] || "");
+  const m = moduleNamed(name);
+  state.page = m ? m.name : "overview";
+  state.selected = null;
+  state.nodes = {};
+  $("nav").replaceChildren(...["overview", ...state.modules.map((x) => x.name)].map((p) =>
+    h("a", { href: p === "overview" ? "#/" : "#/" + p, class: p === state.page ? "active" : null }, p)));
+  document.title = (m ? m.name[0].toUpperCase() + m.name.slice(1) + " · " : "") + "Jellyfin Helpers";
+  if (!m) {
+    $("main").replaceChildren(h("div", { class: "cards", id: "cards" }), jobsSection("Recent jobs"));
+    renderCards();
+  } else {
+    $("main").replaceChildren(
+      moduleHead(m),
+      h("section", {}, h("h2", {}, "Needs attention"), h("div", { id: "attention" }, h("div", { class: "empty" }, "Loading…"))),
+      h("section", {},
+        h("h2", {}, "Look up an item"),
+        h("input", { type: "search", id: "lookup-q", placeholder: "Title or ID", autocomplete: "off", style: "width:100%", oninput: () => search(m.name) }),
+        h("div", { class: "results", id: "results" }),
+        h("div", { id: "detail" })),
+      h("section", {},
+        h("div", { class: "row spread" }, h("h2", {}, "Overrides"),
+          h("input", { type: "search", id: "ov-filter", placeholder: "Filter", "aria-label": "Filter overrides", oninput: () => renderOverrides(m.name) })),
+        h("div", { id: "overrides" }, h("div", { class: "empty" }, "Loading…"))),
+      jobsSection("Jobs"));
+    loadAttention(m.name);
+    loadOverrides(m.name);
+  }
+  renderJobs();
 }
 
 async function init() {
@@ -386,18 +476,14 @@ async function init() {
     const s = await api("GET", "/api/status");
     state.modules = s.modules;
     $("who").textContent = s.user;
-    $("global").textContent = s.dry_run ? "Global dry run is on: nothing is changed" : "";
+    if (s.dry_run) { $("global").hidden = false; $("global").textContent = "Global dry run: nothing is changed"; }
   } catch (e) {
-    $("modules").replaceChildren(h("div", { class: "empty" }, e.message));
+    $("main").replaceChildren(h("section", { class: "empty" }, e.message));
     return;
   }
-  renderModules();
-  $("lookup-q").addEventListener("input", search);
-  $("lookup-module").addEventListener("change", search);
-  $("ov-filter").addEventListener("input", renderOverrides);
+  window.addEventListener("hashchange", route);
+  route();
   loadJobs();
-  loadAttention();
-  loadOverrides();
 }
 init();
 </script>

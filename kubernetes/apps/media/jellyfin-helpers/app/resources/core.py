@@ -284,6 +284,16 @@ class Store:
     with self.lock:
       self.db.execute("DELETE FROM failures WHERE module = ? AND key = ?", (module, key))
 
+  def last_event(self, module, action):
+    rows = self.rows("SELECT at, detail, actor FROM events WHERE module = ? AND action = ? ORDER BY id DESC LIMIT 1", (module, action))
+    return rows[0] if rows else None
+
+  def counts(self, module):
+    with self.lock:
+      files = self.db.execute("SELECT count(*) FROM files WHERE module = ?", (module,)).fetchone()[0]
+      reasons = dict(self.db.execute("SELECT reason, count(*) FROM failures WHERE module = ? GROUP BY reason", (module,)).fetchall())
+    return files, reasons
+
   def attention(self):
     with self.lock:
       cur = self.db.execute("SELECT * FROM failures ORDER BY last_at DESC")
@@ -330,6 +340,7 @@ class Overrides:
 class Module:
   name = ""
   item_types = ()
+  rebuildable = False
 
   def __init__(self, store, overrides):
     self.store = store
@@ -366,7 +377,7 @@ class Module:
   def reevaluate(self, key, dry_run=False):
     raise NotImplementedError
 
-  def rebuild(self):
+  def rebuild(self, dry_run=False):
     log(f"{self.name}: nothing to rebuild")
 
   def items(self, q):
@@ -424,7 +435,7 @@ def run_job(module, job):
     if kind == "reconcile":
       module.reconcile(dry_run=dry_run)
     elif kind == "rebuild":
-      module.rebuild()
+      module.rebuild(dry_run=dry_run)
     else:
       module.reevaluate(key, dry_run=dry_run)
   except SystemExit as e:
@@ -435,7 +446,9 @@ def run_job(module, job):
     log(f"job={jid} failed: {e!r}", "ERROR")
   else:
     job["status"] = "done"
-    module.store.event(module.name, key or "", kind, "dry run" if dry_run else "applied", by)
+    result = next((m.group(1) for line in reversed(job["lines"]) if (m := re.search(r"(?:reconcile|rebuild) finished: (.+?)(?: \(DRY_RUN\))?$", line))), "")
+    detail = ("dry run" if dry_run else "applied") + (f": {result}" if result else "")
+    module.store.event(module.name, key or "", kind, detail, by)
     log(f"job={jid} done")
   finally:
     job["finished_at"] = now()
@@ -550,11 +563,17 @@ def serve(modules):
         with open(page, "rb") as f:
           return self.reply(200, f.read(), "text/html; charset=utf-8")
       if self.url.path == "/api/status":
-        return self.reply(200, {"user": self.user, "dry_run": env_bool("DRY_RUN"), "modules": [{
-          "name": m.name, "dry_run": m.dry_run(), "reconcile_hour": reconcile_hour(m),
-          "next_run": time.strftime("%Y-%m-%d %H:%M", time.localtime(next_run_at(reconcile_hour(m)))),
-          "fields": m.override_fields(),
-        } for m in modules.values()]})
+        out = []
+        for m in modules.values():
+          files, reasons = m.store.counts(m.name)
+          out.append({
+            "name": m.name, "dry_run": m.dry_run(), "reconcile_hour": reconcile_hour(m),
+            "next_run": time.strftime("%Y-%m-%d %H:%M", time.localtime(next_run_at(reconcile_hour(m)))),
+            "fields": m.override_fields(), "rebuildable": m.rebuildable,
+            "last_run": m.store.last_event(m.name, "reconcile"), "files": files, "attention": reasons,
+            "overrides": len(m.override_rows(m.overrides.get(m.name))),
+          })
+        return self.reply(200, {"user": self.user, "dry_run": env_bool("DRY_RUN"), "modules": out})
       if self.url.path == "/api/items":
         m = self.module(self.q.get("module"))
         return m and self.reply(200, m.items(self.q.get("q", "")))
@@ -569,11 +588,13 @@ def serve(modules):
           out[m.name] = [{**r, "title": m.title(r["key"])} for r in m.override_rows(m.overrides.get(m.name))]
         return self.reply(200, out)
       if self.url.path == "/api/attention":
-        rows = [r for r in next(iter(modules.values())).store.attention() if r["module"] in modules]
+        only = self.q.get("module")
+        rows = [r for r in next(iter(modules.values())).store.attention() if r["module"] in modules and r["module"] == (only or r["module"])]
         return self.reply(200, [{**r, "title": modules[r["module"]].title(r["key"])} for r in rows])
       if self.url.path == "/api/jobs":
         with JOBS_LOCK:
-          return self.reply(200, [job_view(j) for j in reversed(list(JOBS.values()))])
+          only = self.q.get("module")
+          return self.reply(200, [job_view(j) for j in reversed(list(JOBS.values())) if j["module"] == (only or j["module"])])
       if self.url.path.startswith("/api/jobs/"):
         job = JOBS.get(self.url.path.rsplit("/", 1)[1])
         return self.reply(200, job_view(job, lines=True)) if job else self.fail(404, "no such job", warn=False)
@@ -651,7 +672,8 @@ def serve(modules):
         key = self.key(m, self.q.get("key"))
         if not key:
           return
-      job = new_job(m, kind, self.user, self.q.get("dry_run") == "true" or m.dry_run(), key)
+      forced = env_bool("DRY_RUN") if kind == "rebuild" else m.dry_run()
+      job = new_job(m, kind, self.user, self.q.get("dry_run") == "true" or forced, key)
       log(f"{kind} received 202 job={job['id']} by={self.user} module={m.name}" + (f" key={key}" if key else "") + (" (DRY_RUN)" if job["dry_run"] else ""))
       m.queue.put(job)
       self.reply(202, {"job": job["id"], "queued": kind, "module": m.name, "dry_run": job["dry_run"]})

@@ -1,3 +1,4 @@
+import hashlib
 import os
 import re
 import time
@@ -19,15 +20,29 @@ class Sonarr(Arr):
       s["_sonarr"] = name
 
 
-def fetch(url, etag=None):
+def fetch(url, etag=None, method="GET"):
   headers = {"User-Agent": "jellyfin-helpers"}
   if etag:
     headers["If-None-Match"] = etag
   try:
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers, method=method), timeout=60) as r:
       return r.status, r.headers, r.read()
   except urllib.error.HTTPError as e:
     return e.code, e.headers, b""
+
+
+def md5(path):
+  h = hashlib.md5()
+  with open(path, "rb") as f:
+    for chunk in iter(lambda: f.read(1 << 20), b""):
+      h.update(chunk)
+  return h.hexdigest()
+
+
+def summary(stats, order):
+  stats = dict(stats)
+  parts = [f"{stats.pop(k)} {k}" for k in order if k in stats] + [f"{v} {k}" for k, v in sorted(stats.items())]
+  return ", ".join(parts) or "nothing in scope"
 
 
 def user_themes(folder):
@@ -80,6 +95,7 @@ class Scope:
 class ThemesModule(Module):
   name = "themes"
   item_types = ("Series",)
+  rebuildable = True
 
   def valid_key(self, key):
     return str(int(key)) if re.fullmatch(r"[0-9]+", key or "") else None
@@ -101,8 +117,55 @@ class ThemesModule(Module):
         stats[outcome] = stats.get(outcome, 0) + 1
       order = ("downloaded", "replaced", "would download", "would replace", "would recheck", "unchanged",
                "user theme", "skipped", "no folder")
-      parts = [f"{stats.pop(k)} {k}" for k in order if k in stats] + [f"{v} {k}" for k, v in sorted(stats.items())]
-      log(f"themes: reconcile finished: {', '.join(parts) or 'nothing in scope'}" + (" (DRY_RUN)" if dry_run else ""))
+      log(f"themes: reconcile finished: {summary(stats, order)}" + (" (DRY_RUN)" if dry_run else ""))
+
+  def rebuild(self, dry_run=False):
+    with self.lock:
+      cfg = self.config()
+      scope = Scope(cfg, self.name)
+      stats = {}
+      for s in scope.series:
+        try:
+          outcome = self.adopt(s, cfg, dry_run)
+        except OSError as e:
+          log(f"themes: {series_label(s)}: {e}", "WARNING")
+          outcome = "error"
+        stats[outcome] = stats.get(outcome, 0) + 1
+      order = ("adopted", "would adopt", "already owned", "differs from source", "not on server", "no theme", "skipped", "no folder")
+      log(f"themes: rebuild finished: {summary(stats, order)}" + (" (DRY_RUN)" if dry_run else ""))
+
+  def adopt(self, s, cfg, dry_run):
+    key = str(s["tvdbId"])
+    folder = s["path"].rstrip("/")
+    o = cfg["overrides"].get(key) or {}
+    if o.get("action") == "skip":
+      return "skipped"
+    if not os.path.isdir(folder):
+      return "no folder"
+    path = os.path.join(folder, THEME)
+    if not os.path.isfile(path):
+      return "no theme"
+    if self.store.owned(self.name, path):
+      return "already owned"
+    source = o["url"] if o.get("action") == "url" else cfg["url_template"].format(tvdbId=key)
+    try:
+      status, headers, _ = fetch(source, method="HEAD")
+    except Exception as e:
+      log(f"themes: {series_label(s)}: {source} unreachable: {e}", "WARNING")
+      return "network"
+    etag = headers.get("ETag") or ""
+    if status != 200 or not etag:
+      return "not on server"
+    if md5(path) != etag.strip('"'):
+      log(f"themes: {series_label(s)} has a theme.mp3 that differs from {source}; left as the user's")
+      return "differs from source"
+    if dry_run:
+      log(f"themes: would adopt {series_label(s)} {path} (DRY_RUN)")
+      return "would adopt"
+    self.store.own(self.name, key, path, source, etag)
+    self.store.event(self.name, key, "adopted", f"{path} matches {source}", actor())
+    log(f"themes: adopted {series_label(s)} {path}")
+    return "adopted"
 
   def process(self, scope, s, cfg, dry_run):
     key = str(s["tvdbId"])
@@ -247,9 +310,11 @@ class ThemesModule(Module):
     return super().override_put(ov, key, body, actor_name)
 
   def cli(self, command, key=None, apply=False, **_):
-    if command != "reconcile":
-      raise SystemExit(f"unknown themes command {command!r}; use reconcile [--key <tvdbId>] [--apply]")
     dry_run = not apply or env_bool("DRY_RUN")
+    if command == "rebuild":
+      return self.rebuild(dry_run)
+    if command != "reconcile":
+      raise SystemExit(f"unknown themes command {command!r}; use reconcile [--key <tvdbId>] [--apply] or rebuild [--apply]")
     if key:
       tvdb = self.valid_key(key)
       if not tvdb:
