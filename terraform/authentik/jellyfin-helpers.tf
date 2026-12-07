@@ -12,7 +12,9 @@ resource "authentik_provider_proxy" "jellyfin_helpers" {
 resource "authentik_application" "jellyfin_helpers" {
   name               = "Jellyfin Helpers"
   slug               = "jellyfin-helpers"
+  group              = "Media"
   protocol_provider  = authentik_provider_proxy.jellyfin_helpers.id
+  meta_icon          = "https://raw.githubusercontent.com/npawelek/home-ops/main/terraform/authentik/icons/jellyfin.svg"
   meta_launch_url    = "https://jellyfin-helpers.${var.domain}"
   policy_engine_mode = "any"
 }
