@@ -28,7 +28,7 @@ spec:
   mode: rerank
   runtime: llamacpp
   # yamllint disable-line rule:line-length
-  image: ghcr.io/ggml-org/llama.cpp:server-vulkan-b12602@sha256:7e40bc3d631ec7f071aa2e320d8b12ea83a9405871df7a3984b3f71f196e59f3
+  image: ghcr.io/ggml-org/llama.cpp:server-vulkan-b13043@sha256:03f40a5a8ad74c8e6e477db85b7a8688ec8a1d53e3a188fb7751dc0366554e13
   replicas: 1
   priority: batch
   podSecurityContext:
