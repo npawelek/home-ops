@@ -48,8 +48,9 @@
   },
   packageRules: [
     {
-      description: "Settle period for all container images and Helm charts; later rules may shorten it, and the dashboard can force an update early",
-      matchDatasources: ["docker", "helm"],
+      description: "Settle period for Docker Hub images only; Renovate gets release timestamps from no other registry",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["/^((index\\.|registry-1\\.)?docker\\.io/)?[^./:]+(/.+)?$/"],
       minimumReleaseAge: "3 days",
     },
     {
@@ -114,12 +115,11 @@
       versioning: "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)-stable$",
     },
     {
-      description: "llama.cpp server images are tagged server[-vulkan]-bNNNNN (build number) and ship several builds a day; track each variant's line, settled builds only",
+      description: "llama.cpp server images are tagged server[-vulkan]-bNNNNN (build number) and ship several builds a day; track each variant's line",
       matchDatasources: ["docker"],
       matchPackageNames: ["ghcr.io/ggml-org/llama.cpp"],
       versioning: "regex:^(?<compatibility>server(?:-vulkan)?)-b(?<major>\\d+)$",
       separateMultipleMajor: false,
-      minimumReleaseAge: "3 days",
     },
     {
       description: "SearXNG date-based tag versioning",
@@ -176,7 +176,6 @@
       ],
       matchUpdateTypes: ["digest"],
       groupName: "postgres cluster digests",
-      minimumReleaseAge: "3 days",
     },
     {
       description: "timescaledb-ha pgMAJOR.MINOR-tsX.Y.Z tags; PG major pinned via compatibility, TimescaleDB drives semver, PG minor as build",
@@ -220,10 +219,9 @@
       matchUpdateTypes: ["digest"],
       automerge: true,
       automergeType: "branch",
-      minimumReleaseAge: "2 days",
     },
     {
-      description: "Own images from npawelek/containers: auto-merge patch and digest (base-image rebuilds) after the settle period; minor and major (0.x minors are breaking) need review",
+      description: "Own images from npawelek/containers: auto-merge patch and digest (base-image rebuilds); minor and major (0.x minors are breaking) need review",
       matchDatasources: ["docker"],
       matchPackageNames: ["ghcr.io/npawelek/**"],
       matchUpdateTypes: ["patch", "digest"],

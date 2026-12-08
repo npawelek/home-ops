@@ -30,6 +30,7 @@ env:
   RENOVATE_DRY_RUN: false
   RENOVATE_CONFIG_FILE: .renovaterc.json5
   RENOVATE_REPOSITORIES: ${{ github.repository }}
+  RENOVATE_DOCKER_MAX_PAGES: "10"
 
 jobs:
   renovate:
