@@ -1,0 +1,5 @@
+# url name
+https://repo.jellyfin.org/files/plugin/manifest.json Jellyfin Stable
+https://intro-skipper.org/manifest.json Intro Skipper
+https://raw.githubusercontent.com/danieladov/JellyfinPluginManifest/master/manifest.json Merge Versions
+https://raw.githubusercontent.com/n00bcodr/jellyfin-plugins/main/manifest.json n00bcodr

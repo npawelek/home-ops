@@ -109,6 +109,38 @@
       versioning: "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(-\\d+)?$",
     },
     {
+      description: "Jellyfin plugins (media/jellyfin/app/resources/plugins.txt): one group PR, manual review, 3-day settle",
+      matchDatasources: ["custom.jellyfin-plugin"],
+      groupName: "jellyfin-plugins",
+      separateMajorMinor: false,
+      separateMultipleMajor: false,
+      automerge: false,
+      minimumReleaseAge: "3 days",
+      semanticCommitScope: "jellyfin",
+      addLabels: ["renovate/jellyfin-plugin"],
+      group: {
+        commitMessageTopic: "{{{groupName}}} group",
+      },
+    },
+    {
+      description: "Official Jellyfin plugins tag vN (build counter, not semver)",
+      matchDatasources: ["custom.jellyfin-plugin"],
+      matchPackageNames: ["jellyfin/jellyfin-plugin-*"],
+      versioning: "regex:^v(?<major>\\d+)$",
+    },
+    {
+      description: "Intro Skipper tags <server major.minor>/vX.Y.Z.W; compatibility keeps it on the current server line",
+      matchDatasources: ["custom.jellyfin-plugin"],
+      matchPackageNames: ["intro-skipper/intro-skipper"],
+      versioning: "regex:^(?<compatibility>\\d+\\.\\d+)/v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)$",
+    },
+    {
+      description: "Third-party plugins tagged X.Y.Z or X.Y.Z.W",
+      matchDatasources: ["custom.jellyfin-plugin"],
+      matchPackageNames: ["danieladov/jellyfin-plugin-mergeversions", "n00bcodr/JellyfinTweaks"],
+      versioning: "loose",
+    },
+    {
       description: "rclone tracked on its vX.Y-stable tags (moving tag per minor line, digest-pinned)",
       matchDatasources: ["docker"],
       matchPackageNames: ["docker.io/rclone/rclone", "rclone/rclone"],
@@ -384,5 +416,25 @@
       datasourceTemplate: "docker",
       depNameTemplate: "ghcr.io/bjw-s-labs/helm/app-template",
     },
+    {
+      customType: "regex",
+      description: "Jellyfin plugins: <name> <repo> <tag> <asset> <sha256 of the release zip>",
+      managerFilePatterns: ["/(^|/)kubernetes/apps/media/jellyfin/app/resources/plugins\\.txt$/"],
+      matchStrings: [
+        "\\n\\w+ (?<depName>[\\w.-]+/[\\w.-]+) (?<currentValue>\\S+) \\S+ (?<currentDigest>[a-f0-9]{64})",
+      ],
+      datasourceTemplate: "custom.jellyfin-plugin",
+    },
   ],
+  customDatasources: {
+    // GitHub-computed sha256 of the release's .zip becomes the digest; a re-uploaded asset changes it.
+    // Releases with one zip per server ABI (name contains _<abi>) use the _12.0 build; bump it with a server major.minor.
+    "jellyfin-plugin": {
+      defaultRegistryUrlTemplate: "https://api.github.com/repos/{{packageName}}/releases?per_page=100",
+      format: "json",
+      transformTemplates: [
+        '{"releases": [$[draft = false and prerelease = false].($z := assets[$contains(name, /\\.zip$/)]; $d := ($count($z) = 1 ? $z : $z[$contains(name, "_12.0")])[0].digest; $type($d) = "string" ? {"version": tag_name, "releaseTimestamp": published_at, "sourceUrl": $substringBefore(html_url, "/releases/"), "changelogUrl": html_url, "digest": $substringAfter($d, "sha256:")})]}',
+      ],
+    },
+  },
 }

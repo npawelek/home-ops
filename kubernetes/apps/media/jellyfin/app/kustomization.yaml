@@ -5,3 +5,25 @@ resources:
   - ./helmrelease.yaml
   - ./pvc.yaml
   - ./secret.sops.yaml
+configMapGenerator:
+  - name: jellyfin-plugins
+    files:
+      - ./resources/install-plugins.sh
+      - ./resources/plugins.txt
+      - ./resources/repositories.txt
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+  - name: jellyfin-plugin-icons
+    files:
+      - ./resources/icons/AniDB.png
+      - ./resources/icons/Fanart.png
+      - ./resources/icons/IntroSkipper.png
+      - ./resources/icons/JellyfinTweaks.png
+      - ./resources/icons/LDAPAuthentication.png
+      - ./resources/icons/MergeVersions.png
+      - ./resources/icons/SessionCleaner.png
+      - ./resources/icons/TMDbBoxSets.png
+      - ./resources/icons/Webhook.png
+generatorOptions:
+  disableNameSuffixHash: true

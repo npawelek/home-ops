@@ -1,0 +1,52 @@
+---
+name: "Jellyfin Plugins"
+
+"on":
+  pull_request:
+    branches: ["main"]
+    paths:
+      - kubernetes/apps/media/jellyfin/app/**
+      - scripts/jellyfin-plugins-smoke.sh
+      - .github/workflows/jellyfin-plugins.yaml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Plugin smoke test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve images
+        run: |
+          hr=kubernetes/apps/media/jellyfin/app/helmrelease.yaml
+          ctl='.spec.values.controllers.jellyfin'
+          ref='.repository + ":" + .tag'
+          echo "JELLYFIN_IMAGE=$(yq "$ctl.containers.app.image | $ref" "$hr")" >> "$GITHUB_ENV"
+          echo "INSTALLER_IMAGE=$(yq "$ctl.initContainers[\"install-plugins\"].image | $ref" "$hr")" >> "$GITHUB_ENV"
+
+      - name: Install plugins
+        run: |
+          mkdir -p "$RUNNER_TEMP/config" "$RUNNER_TEMP/cache"
+          sudo chown 568:568 "$RUNNER_TEMP/config" "$RUNNER_TEMP/cache"
+          docker run --rm --user 568:568 \
+            -v "$RUNNER_TEMP/config:/config" \
+            -v "$PWD/kubernetes/apps/media/jellyfin/app/resources:/plugins:ro" \
+            -v "$PWD/kubernetes/apps/media/jellyfin/app/resources/icons:/icons:ro" \
+            "$INSTALLER_IMAGE" sh /plugins/install-plugins.sh
+
+      - name: Boot Jellyfin with plugins
+        run: |
+          docker run --rm --user 568:568 --entrypoint /bin/sh \
+            -v "$RUNNER_TEMP/config:/config" \
+            -v "$RUNNER_TEMP/cache:/cache" \
+            -v "$PWD/kubernetes/apps/media/jellyfin/app/resources:/plugins:ro" \
+            -v "$PWD/kubernetes/apps/media/jellyfin/app/resources/icons:/icons:ro" \
+            -v "$PWD/scripts/jellyfin-plugins-smoke.sh:/smoke.sh:ro" \
+            "$JELLYFIN_IMAGE" /smoke.sh
