@@ -163,13 +163,13 @@ spec:
         send_batch_max_size: 1500
         timeout: 10s
 
-      resourcedetection:
-        detectors: [env, k8snode]
+      resource_detection:
+        detectors: [env, k8s_api]
         timeout: 5s
-        k8snode:
+        k8s_api:
           node_from_env_var: NODE_NAME
 
-      # pod.name, namespace.name, node.name already set by filelog, kubeletstats, and resourcedetection.
+      # pod.name, namespace.name, node.name already set by filelog, kubeletstats, and resource_detection.
       # If a future receiver omits these, add a separate named k8s_attributes instance for that pipeline.
       k8s_attributes:
         auth_type: serviceAccount
@@ -188,7 +188,7 @@ spec:
             - k8s.namespace.name
             - k8s.node.name
             - container.image.name
-            - container.image.tag
+            - container.image.tags
           labels:
             - tag_name: app.kubernetes.io/name
               key: app.kubernetes.io/name
@@ -230,7 +230,9 @@ spec:
         metrics:
           level: detailed
         resource:
-          service.name: otel-agent
+          attributes:
+            - name: service.name
+              value: otel-agent
       extensions:
         - health_check
         - file_storage
@@ -241,7 +243,7 @@ spec:
             - kubelet_stats
           processors:
             - memory_limiter
-            - resourcedetection
+            - resource_detection
             - k8s_attributes
             - batch
           exporters:
@@ -251,7 +253,7 @@ spec:
             - file_log
           processors:
             - memory_limiter
-            - resourcedetection
+            - resource_detection
             - k8s_attributes
             - batch
           exporters:

@@ -130,7 +130,7 @@ spec:
           k8s.container.status.reason:
             enabled: true
 
-      udplog/json:
+      udp_log/json:
         listen_address: 0.0.0.0:5044
         operators:
           - type: json_parser
@@ -241,7 +241,7 @@ spec:
         send_batch_max_size: 3000
         timeout: 10s
 
-      resourcedetection:
+      resource_detection:
         detectors: [env]
         timeout: 5s
 
@@ -267,7 +267,7 @@ spec:
             - k8s.namespace.name
             - k8s.node.name
             - container.image.name
-            - container.image.tag
+            - container.image.tags
           labels:
             - tag_name: app.kubernetes.io/name
               key: app.kubernetes.io/name
@@ -283,7 +283,7 @@ spec:
               - from: connection
 
       # Explicitly promote only low-cardinality resource attributes as Prometheus labels.
-      # Excludes k8s.pod.uid, container.image.tag, container.image.name — unbounded cardinality.
+      # Excludes k8s.pod.uid, container.image.tags, container.image.name — unbounded cardinality.
       transform/promote_labels:
         metric_statements:
           - context: datapoint
@@ -346,7 +346,7 @@ spec:
             - 'severity_number < SEVERITY_NUMBER_WARN'
 
     exporters:
-      prometheusremotewrite:
+      prometheus_remote_write:
         endpoint: http://victoriametrics-server.monitoring.svc.cluster.local:8428/api/v1/write
         tls:
           insecure: true
@@ -385,7 +385,9 @@ spec:
         metrics:
           level: detailed
         resource:
-          service.name: otel-gateway
+          attributes:
+            - name: service.name
+              value: otel-gateway
       extensions:
         - health_check
         - file_storage
@@ -399,11 +401,11 @@ spec:
             - memory_limiter
             - filter/metrics_drop
             - k8s_attributes/enrich
-            - resourcedetection
+            - resource_detection
             - transform/promote_labels
             - batch
           exporters:
-            - prometheusremotewrite
+            - prometheus_remote_write
         metrics/agent:
           receivers:
             - otlp
@@ -411,29 +413,29 @@ spec:
             - memory_limiter
             - filter/metrics_drop
             - k8s_attributes/passthrough
-            - resourcedetection
+            - resource_detection
             - transform/promote_labels
             - batch
           exporters:
-            - prometheusremotewrite
+            - prometheus_remote_write
         logs/agent:
           receivers:
             - otlp
           processors:
             - memory_limiter
             - k8s_attributes/passthrough
-            - resourcedetection
+            - resource_detection
             - batch
           exporters:
             - otlp_http/loki
         logs/udp:
           receivers:
-            - udplog/json
+            - udp_log/json
           processors:
             - memory_limiter
             - filter/logs_drop_info
             - transform/talos_labels
-            - resourcedetection
+            - resource_detection
             - batch
           exporters:
             - otlp_http/loki
@@ -444,7 +446,7 @@ spec:
           processors:
             - memory_limiter
             - transform/syslog_labels
-            - resourcedetection
+            - resource_detection
             - batch
           exporters:
             - otlp_http/loki
@@ -455,7 +457,7 @@ spec:
             - memory_limiter
             - filter/events_drop
             - transform/k8s_events_label
-            - resourcedetection
+            - resource_detection
             - batch
           exporters:
             - otlp_http/loki
@@ -464,8 +466,8 @@ spec:
             - k8s_cluster
           processors:
             - memory_limiter
-            - resourcedetection
+            - resource_detection
             - transform/promote_labels
             - batch
           exporters:
-            - prometheusremotewrite
+            - prometheus_remote_write
