@@ -10,6 +10,6 @@ spec:
     operation: copy
   url: oci://ghcr.io/goauthentik/helm-charts/authentik
   ref:
-    tag: 2026.8.6
+    tag: 2026.11.0
     # upstream re-pushes tags without version bumps; pin digest
-    digest: sha256:41841eeb2b9119a5392156932feca600100256aa570c91176c8818f28ae5b3e4
+    digest: sha256:fa303d033d4e32b27f291f222cdca76082126edcb4e7fbafa7d0f394a70881e5
