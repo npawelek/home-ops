@@ -46,7 +46,7 @@ kind: RecurringJob
 metadata:
   name: trim-filesystem
 spec:
-  cron: "0 3 * * *"
+  cron: "45 7 * * *"
   task: filesystem-trim
   groups:
     - default
