@@ -34,9 +34,13 @@ spec:
             image:
               repository: ghcr.io/npawelek/radicale
               # renovate: datasource=docker depName=ghcr.io/npawelek/radicale
-              tag: 3.9.3@sha256:64c1981acc4609ed1a3310966a0589cdaf34010814b305f9aa5afbce177788df
+              tag: 3.9.3@sha256:290a7701c7a159f39fb7587e28efa078dea0ec57c0d9274ff10a2457ea8c077a
             env:
               TZ: ${TIMEZONE}
+              HOST_IP:
+                valueFrom:
+                  fieldRef:
+                    fieldPath: status.hostIP
             probes:
               liveness: &probes
                 enabled: true
