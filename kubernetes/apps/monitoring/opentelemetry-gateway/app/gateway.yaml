@@ -51,7 +51,7 @@ spec:
   initContainers:
     - name: fix-storage-permissions
       # yamllint disable-line rule:line-length
-      image: public.ecr.aws/docker/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+      image: public.ecr.aws/docker/library/alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
       command: ["sh", "-c", "chown -R 10001:10001 /var/lib/otelcol_gateway"]
       volumeMounts:
         - name: storage
