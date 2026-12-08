@@ -5,3 +5,13 @@ resources:
   - ./helmrelease.yaml
   - ./pvc.yaml
   - ./secret.sops.yaml
+configMapGenerator:
+  - name: jellyfin-plugins
+    files:
+      - ./resources/install-plugins.sh
+      - ./resources/plugins.txt
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+generatorOptions:
+  disableNameSuffixHash: true

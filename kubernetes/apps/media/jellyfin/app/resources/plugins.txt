@@ -1,0 +1,10 @@
+# name repo tag asset(%v = tag version) sha256
+AniDB jellyfin/jellyfin-plugin-anidb v13 anidb_%v.0.0.0.zip c4ae61a88ac5bd27f50e2fc309aa1b61a8ec237f4f73a2c89d0d45c1030dfaf3
+Fanart jellyfin/jellyfin-plugin-fanart v15 fanart_%v.0.0.0.zip 7b51a3525bf9b6c67b7d43c753a80e4443b23d6c5e4e84055b02b72a59e1938d
+IntroSkipper intro-skipper/intro-skipper 12.0/v12.0.8.0 intro-skipper-v%v.zip a898f2e451a5421e02d09efb9c11d7fe3226ea122605260a3c57811ce01963ff
+JellyfinTweaks n00bcodr/JellyfinTweaks 5.2.0.0 Jellyfin.Plugin.JellyTweaks_12.0.0.zip 23615126c1ceca88f5439c00b52dc7eb045a2a677eb17d58cc4398b9b54df9f1
+LDAPAuthentication jellyfin/jellyfin-plugin-ldapauth v24 ldap-authentication_%v.0.0.0.zip 3be1f9d6a6ce9ea375e556dd30136d178a8dbe35cbe866d30d3451dc3ff7e804
+MergeVersions danieladov/jellyfin-plugin-mergeversions 12.0.1 Jellyfin.Plugin.MergeVersions.zip 57c6ccb6a3926e47d2492b00fc2ee5c41b1871275dc85be281fb4e923041ec89
+SessionCleaner jellyfin/jellyfin-plugin-sessioncleaner v6 session-cleaner_%v.0.0.0.zip 6d96c00f9682a266b1a3a9827f1dcb34f964cb3c92c18963ba0cc0695b2c1982
+TMDbBoxSets jellyfin/jellyfin-plugin-tmdbboxsets v15 tmdb-box-sets_%v.0.0.0.zip a0a847f3a62f67b745539aa6e2697adfbb0cfbe6a902a30cbaf7462a39eea297
+Webhook jellyfin/jellyfin-plugin-webhook v22 webhook_%v.0.0.0.zip 05d2cc60a3c702163bd4cdb87828f23f2597c449a497dd84de05954163631259

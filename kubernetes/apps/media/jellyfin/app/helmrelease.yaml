@@ -30,6 +30,15 @@ spec:
               - |
                 mkdir -p /config/plugins/configurations
                 cp /tmp/ldap/LDAP-Auth.xml /config/plugins/configurations/LDAP-Auth.xml
+          install-plugins:
+            image:
+              repository: public.ecr.aws/docker/library/alpine
+              tag: 3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+            command: ["/bin/sh", "/plugins/install-plugins.sh"]
+            env:
+              http_proxy: ${HTTP_PROXY}
+              https_proxy: ${HTTPS_PROXY}
+              no_proxy: ${NO_PROXY}
         containers:
           app:
             image:
@@ -124,6 +133,14 @@ spec:
           jellyfin:
             init-ldap-config:
               - path: /tmp/ldap
+                readOnly: true
+      plugins:
+        type: configMap
+        name: jellyfin-plugins
+        advancedMounts:
+          jellyfin:
+            install-plugins:
+              - path: /plugins
                 readOnly: true
       library:
         existingClaim: racknas-media
