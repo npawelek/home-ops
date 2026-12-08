@@ -1,14 +1,18 @@
 ---
 name: pr-upgrade-validation
-description: Validate a Renovate PR for breaking changes across the upgrade chain. Parses the diff and PR body, fetches release notes for all intermediate versions, detects breaking change signals, and produces a structured risk report.
-argument-hint: <PR#> (e.g. 1389)
+description: Validate one or more Renovate PRs for breaking changes across the upgrade chain. Parses the diff and PR body, fetches release notes for all intermediate versions, detects breaking change signals, and produces a structured risk report with an order of operations covering pre-merge actions, merge sequence across all PRs, and post-merge actions.
+argument-hint: <PR#> [PR#...] (e.g. 1389 or 2316 2317 2318)
 allowed-tools: Bash, Read, WebFetch
 ---
 
 # Skill: PR Upgrade Validation
 
-Validate a Renovate PR for breaking changes before merging. The argument is a PR number.
+Validate one or more Renovate PRs for breaking changes before merging. The arguments are PR numbers.
 If no argument was given, ask the user which PR to validate.
+
+With several PRs, run Stages 1–5 for each one, then build a single order of operations (Stage 6)
+and one report (Stage 7) that covers all of them. Never report on the PRs one at a time: PRs that
+touch the same app, chart, operator or file depend on each other, and the order they merge in matters.
 
 ---
 
@@ -33,7 +37,11 @@ From the diff, extract for each changed file:
 - Removed line (`-`) and added line (`+`) for any `tag:`, `version:`, or `ref:` fields
 - The repository/chart name associated with each version change
 
-Build a component list: one entry per changed package with `{name, source_repo, old_version, new_version, update_type, file_path, file_type}`.
+Build a component list: one entry per changed package with `{pr, name, source_repo, old_version, new_version, update_type, file_path, file_type}`.
+
+With several PRs, group components that share an app directory (`kubernetes/apps/<ns>/<app>/`), a
+file, or an owner/operand relationship (chart → operator image → workloads the operator manages).
+Each group gets its own merge sequence in Stage 6.
 
 ---
 
@@ -68,6 +76,11 @@ For each component, determine:
 
 If the PR body `### Release Notes` section contains notes for a component, use them directly.
 Skip the GitHub API fetch for that component.
+
+First check that the notes match the package and version. Renovate sometimes attaches the wrong
+changelog. For example, for a Helm chart that lives in a separate charts repo, it may attach the
+app repo's changelog for a same-numbered version from years earlier. If the version headings or
+dates don't line up with the bump, discard the notes and fetch them as in 3b.
 
 ### 3b. GitHub API fetch (when notes are missing or incomplete)
 
@@ -171,22 +184,78 @@ file from the diff. Compare the `values:` block against:
 
 Flag specific `values:` keys in the HelmRelease that need to be updated before merging.
 
+For every breaking, deprecation or migration signal, check the live cluster (read-only,
+`mise x -- kubectl …` or the flux-operator MCP) to see whether it applies here. Examples:
+- an API version stops being served → the CRD's `status.storedVersions`, and every manifest in the repo using that version
+- a feature or resource kind is dropped → whether any objects of that kind exist
+- a database or format migration → the current schema/data version, and whether a backup exists
+
+Turn each signal that applies into an **action**, and tag it with when it must happen:
+- **pre-merge:** must be done before Flux applies the new version. Examples: a repo edit committed
+  to the PR branch or merged first, a live migration, a backup or snapshot, scaling down a consumer.
+- **post-merge:** must be done after the new version is running. Examples: a one-off migration
+  Job, removing a deprecated CRD version or old resources, re-enabling something, cleaning up a
+  leftover object.
+
+Record signals that don't apply, and the evidence for that (e.g. `storedVersions=["v1beta1"]`), so
+the report can show it was checked.
+
 ---
 
-## Stage 6 — Produce the report
+## Stage 6 — Order of operations
+
+Build one sequence that covers every PR in scope: the pre-merge actions, the order to merge the
+PRs, a verification gate after each merge, and the post-merge actions.
+
+**Ordering rules within a group:**
+1. After each merge, the cluster must be running a combination of versions the upstreams support.
+   Choose the order that makes every intermediate state supported. If no such order exists, say the
+   PRs must land together, either as one combined commit or merged back to back before Flux
+   reconciles (`task reconcile` after the last one).
+2. Components that provide something before components that use it:
+   - CRDs and RBAC (usually the chart) before the controller image
+   - the controller/operator before the workloads it manages (operands such as collectors and
+     database clusters)
+   - a database or storage server before an app that requires the newer server
+   - an app that still supports the old server before the server is upgraded
+3. When release notes state a minimum version of a dependency ("requires X ≥ N"), that dependency
+   merges first.
+4. Mark each ordering constraint as **required** or **preferred**, and give the reason. Required
+   means the other order breaks something. Preferred means convention, or easier rollback.
+   Confirm a constraint is required before calling it that: check whether the new version actually
+   needs the thing, for example by reading the permission check or feature flag in the source.
+
+**Between groups:** unrelated PRs can merge in any order. Still merge them one at a time, and put
+any 🔴 HIGH PR on its own so that a failure can be traced to a single change.
+
+**Mechanics:**
+- PRs that edit the same file: after each merge, Renovate rebases the remaining PRs. Wait for the
+  rebase and green checks before merging the next one. Non-overlapping hunks merge cleanly on GitHub.
+- A verification gate between merges: the HelmRelease or Kustomization is Ready at the new version
+  (`mise x -- flux get hr -n <ns>`), the pods are Ready, and there's a component-specific check
+  (e.g. CRD served versions, the operand's version, the queue/replication resuming).
+  Don't start the next merge until the gate passes.
+- For each step, give the rollback: which PR to revert, and whether the revert is clean. A schema
+  migration or CRD version change usually can't be undone by reverting; say so.
+
+A single PR still gets a sequence, even a short one: pre-merge (or "none"), merge, gate, post-merge.
+
+---
+
+## Stage 7 — Produce the report
 
 Output a structured markdown report directly in chat. Do not write it to a file unless asked.
 
 ### Report format
 
 ```
-## PR Upgrade Validation: <PR title>
+## PR Upgrade Validation: <PR title, or a group name when there are several PRs>
 
 ### Summary
 
-| Component | Old Version | New Version | Bump | Risk |
-|-----------|-------------|-------------|------|------|
-| <name>    | <old>       | <new>       | MAJOR | 🔴 HIGH |
+| PR | Component | Old Version | New Version | Bump | Risk |
+|----|-----------|-------------|-------------|------|------|
+| #<n> | <name>  | <old>       | <new>       | MAJOR | 🔴 HIGH |
 
 ---
 
@@ -207,10 +276,36 @@ Output a structured markdown report directly in chat. Do not write it to a file 
 **Release notes summary:**
 [2–4 sentence summary of what changed between the versions, focused on operational impact]
 
+**Applicability checks:**
+- [signal] — applies / does not apply: [evidence from the repo or live cluster]
+
+**Required actions:**
+- Pre-merge: [action] / None
+- Post-merge: [action] / None
+
 **Recommendation:**
 - SAFE TO MERGE / REVIEW REQUIRED / DO NOT MERGE
 - [specific action items if any, e.g. "Update values key X before merging", "Test DB migration in staging first"]
+
+---
+
+### Order of Operations
+
+**Pre-merge**
+1. [action] — [why] (or "None required")
+
+**Merge sequence**
+1. Merge #<n> (<component>) — [required/preferred: reason]
+   - Gate: [checks that must pass before the next step]
+   - Rollback: [revert #<n>; clean / not clean because …]
+2. Merge #<n> … (after the Renovate rebase, if it touches the same file)
+
+**Post-merge**
+1. [action or verification] — [command / what to look for]
 ```
+
+The Order of Operations section covers every PR in scope, including PRs whose order doesn't matter.
+List those PRs too, and say that their order doesn't matter.
 
 If a component has no release notes available from any source, say so explicitly and mark it
 🟡 MEDIUM as a conservative default (unknown risk ≠ no risk).
@@ -220,8 +315,10 @@ If a component has no release notes available from any source, say so explicitly
 ## Error handling
 
 - If `gh pr diff` returns nothing: the PR may have been merged or the branch deleted. Report this and stop.
+  With several PRs, stop only for that PR. Leave it out of the merge sequence and say so. If it had
+  already merged, treat its new version as the current state when ordering the others.
 - If the GitHub API returns 404 for a repo: try the fallback names from Stage 3b, then WebFetch.
 - If a list from the compare API has exactly 250 commits or 300 files, treat it as truncated and use the blobless clone (Stage 3b Step 3).
 - If `helm show values` fails for a version: the chart may not be available in the OCI registry for that version. Note it and skip the values diff for that component.
 - If the PR is not a Renovate PR (no package table in body): describe the diff changes found and note that automated release note fetching requires a Renovate-formatted PR body.
-- If the PR contains more than 10 components: summarize the table first, then ask the user which components they want deep analysis on before proceeding with Stages 3–5.
+- If the PRs in scope contain more than 10 components in total: summarize the table first, then ask the user which components they want deep analysis on before proceeding with Stages 3–5.

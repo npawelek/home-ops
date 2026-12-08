@@ -106,7 +106,7 @@ recommendation follows from what you find:
 
 ## Report addition
 
-Add these blocks under the Kubernetes component in the Stage 6 report:
+Add these blocks under the Kubernetes component in the Stage 7 report:
 
 ```
 **Talos bound:** Talos <talosVersion> supports <min> – <max> (default <default>) ✓

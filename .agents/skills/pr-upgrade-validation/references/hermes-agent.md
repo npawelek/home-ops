@@ -92,7 +92,7 @@ needs a decision has to land as a config.yaml edit, ideally in the same PR befor
 
 ## Report addition
 
-Add this block under the Hermes component in the Stage 6 report:
+Add this block under the Hermes component in the Stage 7 report:
 
 ```
 **Capability churn** (`hermes_churn.py <old> <new>`):
