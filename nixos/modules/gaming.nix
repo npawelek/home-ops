@@ -19,8 +19,12 @@
   programs.steam = {
     enable = true;
     gamescopeSession.enable = true;
+    # Remote Play / Steam Frame streaming: UDP 27031-27036, TCP 27036.
+    remotePlay.openFirewall = true;
     extraCompatPackages = [ pkgs.proton-ge-bin ];
   };
+  # SteamVR vrlink (Steam Frame / Steam Link VR) data channel.
+  networking.firewall.allowedUDPPorts = [ 10400 10401 ];
   programs.gamemode.enable = true;
   programs.gamescope.enable = true;
 
