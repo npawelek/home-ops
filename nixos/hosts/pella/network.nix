@@ -1,6 +1,7 @@
 {
-  # Switch port: native VLAN Default (Talos 192.168.0.35, PXE), VLAN 30 tagged.
-  # NixOS lives only on VLAN 30, static. Matched by MAC: PCI names shift with cards.
+  # Switch port: native VLAN Default (Talos 192.168.0.35, PXE), VLANs 30 and 50 tagged.
+  # NixOS lives on VLAN 30, static; VLAN 50 is an L2 leg to the Steam Frame, no gateway.
+  # Matched by MAC: PCI names shift with cards.
   networking.networkmanager.settings.main.no-auto-default = "*";
 
   networking.networkmanager.ensureProfiles.profiles = {
@@ -39,6 +40,27 @@
         address1 = "192.168.30.96/24,192.168.30.1";
         dns = "192.168.0.77;192.168.0.78;";
         ignore-auto-dns = true;
+      };
+      ipv6.method = "disabled";
+    };
+
+    # VR network: Steam Link discovery is a UDP broadcast that does not cross VLANs.
+    vlan50 = {
+      connection = {
+        id = "vlan50";
+        uuid = "11bac262-f5eb-46f5-877a-34f2692a8dea";
+        type = "vlan";
+        interface-name = "vlan50";
+        autoconnect = true;
+      };
+      vlan = {
+        id = 50;
+        parent = "80cc6474-6323-41d9-82a8-3458f8a10a6f";
+      };
+      ipv4 = {
+        method = "manual";
+        address1 = "192.168.50.5/24";
+        never-default = true;
       };
       ipv6.method = "disabled";
     };
