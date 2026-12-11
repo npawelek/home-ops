@@ -7,7 +7,7 @@ metadata:
 spec:
   instances: 3
   # yamllint disable-line rule:line-length
-  imageName: ghcr.io/cloudnative-pg/postgresql:18-minimal-trixie@sha256:c8caac9817d2b5e5e66297a3ccf86d9fcbd68f097aa6cc00161d83f9635e88cc
+  imageName: ghcr.io/cloudnative-pg/postgresql:18-minimal-trixie@sha256:549fb90bb0f5ec531b2e26fb3181f94f616e57d3e9661437522f0532860672c9
   primaryUpdateStrategy: unsupervised
   # Restart the primary in place; switchovers stranded replicas on the old timeline
   primaryUpdateMethod: restart
@@ -21,7 +21,7 @@ spec:
       - name: pgvector
         image:
           # yamllint disable-line rule:line-length
-          reference: ghcr.io/cloudnative-pg/pgvector:0.8.7-18-trixie@sha256:8c719f4ba8796a39b1e08a450b424577be9fd9821089dfd2c90e8c2d86b7a03c
+          reference: ghcr.io/cloudnative-pg/pgvector:0.8.7-18-trixie@sha256:15b5b18ae018529f6b68045affa6cbeb36bbda63079451a215e51b3ae85b64a7
       - name: vchord
         image:
           # yamllint disable-line rule:line-length
@@ -30,7 +30,7 @@ spec:
       - name: postgis
         image:
           # yamllint disable-line rule:line-length
-          reference: ghcr.io/cloudnative-pg/postgis-extension:3.7.0-18-trixie@sha256:ea0a56f3182b9c4e9d4931657722c32473c0874cdf324b37b36e5f7be5a20cba
+          reference: ghcr.io/cloudnative-pg/postgis-extension:3.7.0-18-trixie@sha256:0a1d6a851c749562dee11cb6c8afe0a71c7fcded5349c53cd6afdd00f1ec4a85
         ld_library_path:
           - system
     shared_preload_libraries:
