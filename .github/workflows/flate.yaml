@@ -84,7 +84,7 @@ jobs:
         run: echo "version=v$(yq -p toml -oy '.tools["github:fluxcd/flux-schema"]' .mise.toml)" >> "$GITHUB_OUTPUT"
 
       - name: Setup flux-schema
-        uses: fluxcd/flux-schema/actions/setup@f4ef1813dc8e5388c0f56bc16d7fe16ecfc0e023 # v0.18.0
+        uses: fluxcd/flux-schema/actions/setup@e7bbf7df6b65276c0b208162ff4d6d6c2ca57eb5 # v0.18.1
         with:
           version: ${{ steps.flux-schema.outputs.version }}
 
