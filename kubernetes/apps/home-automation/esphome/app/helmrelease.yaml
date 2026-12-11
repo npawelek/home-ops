@@ -23,7 +23,7 @@ spec:
           app:
             image:
               repository: ghcr.io/home-operations/esphome
-              tag: 2026.11.0@sha256:64fe15dc9336041289e6ef1ca8f45359568ae84dea84f319627cbab6738c611f
+              tag: 2026.11.3@sha256:a0c509b26468086682fddff66a7a330a278962756ea097fc0d5905f64ac5d73f
             env:
               TZ: ${TIMEZONE}
               PLATFORMIO_CORE_DIR: /cache/platformio
