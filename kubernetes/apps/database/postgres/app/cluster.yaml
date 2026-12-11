@@ -7,7 +7,7 @@ metadata:
 spec:
   instances: 3
   # yamllint disable-line rule:line-length
-  imageName: ghcr.io/cloudnative-pg/postgresql:18-minimal-trixie@sha256:c8caac9817d2b5e5e66297a3ccf86d9fcbd68f097aa6cc00161d83f9635e88cc
+  imageName: ghcr.io/cloudnative-pg/postgresql:19-minimal-trixie@sha256:e0e62f175db53e4aa6b019b83c3999bb3db6ff04feb9325b7e311b59873c0c23
   primaryUpdateStrategy: unsupervised
   # Restart the primary in place; switchovers stranded replicas on the old timeline
   primaryUpdateMethod: restart
