@@ -28,7 +28,7 @@ spec:
             image:
               # TODO: switch to home-operations container
               repository: ghcr.io/home-assistant/home-assistant
-              tag: 2026.12.1@sha256:0a3a7badf29b52b8dc757e75f655252735d1b90a6858182befbb70a73161662b
+              tag: 2026.12.2@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
             env:
               TZ: ${TIMEZONE}
             envFrom:
