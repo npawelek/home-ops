@@ -34,7 +34,7 @@ spec:
             image:
               repository: ghcr.io/npawelek/radicale
               # renovate: datasource=docker depName=ghcr.io/npawelek/radicale
-              tag: 3.9.3@sha256:290a7701c7a159f39fb7587e28efa078dea0ec57c0d9274ff10a2457ea8c077a
+              tag: 3.9.3@sha256:d4d227a6b85c34b0928631b9ff2daa77c8d46cb9723db3d01e5ad3b9e6085beb
             env:
               TZ: ${TIMEZONE}
               HOST_IP:
