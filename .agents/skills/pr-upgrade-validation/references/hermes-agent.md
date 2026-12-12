@@ -17,7 +17,7 @@ needs a decision has to land as a config.yaml edit, ideally in the same PR befor
 | Agent-authored skills (`/opt/data/skills`) | Stay on the PVC across upgrades. A same-named one shadows an image skill. | — |
 | Built-in toolsets | Buzz uses an explicit `platform_toolsets.buzz` list, so a new toolset stays off, **except** when a config migration appends it (v0.21→0.23 `_migrate_to_45` appended `connections`) or it is in `_RECENTLY_SHIPPED_TOOLSETS`. | `agent.disabled_toolsets` (subtracted last) or `known_builtin_toolsets.buzz` (recorded decline). |
 | Plugin toolsets | A plugin that calls `register_tool(toolset=…)` is **on by default** for a platform unless that toolset is known for it. | `known_plugin_toolsets.buzz` and/or `agent.disabled_toolsets`. |
-| Config schema | `_migrate_to_N` functions run at load and rewrite the live config; the repo copy then differs from live until the repo adopts the result. | Bump `_config_version` and adopt the migration's output in the repo config. |
+| Config schema | Steps in the `MIGRATIONS` table (`_migrate_to_N` functions or helper calls such as `_rewrite_stale_default(...)`) run at load and rewrite the live config; the repo copy then differs from live until the repo adopts the result. | Set `_config_version` to the new tag's `DEFAULT_CONFIG["_config_version"]` and adopt the migrations' output in the repo config. |
 | Defaults | Changed defaults apply silently to every key the repo does not pin. | Pin the key in config.yaml if the new default is unwanted. |
 
 ## Procedure
@@ -53,10 +53,12 @@ needs a decision has to land as a config.yaml edit, ideally in the same PR befor
    - **`/opt/hermes` warnings**: if the image path changed, every image entry in `external_dirs` is dead and
      Hermes falls back to copying bundled skills to the PVC. Treat it as DO NOT MERGE until the paths are fixed.
    - **Migration `[touches gating keys]`**: fetch `hermes_cli/config_migrations.py` at the new tag and read that
-     function. State concretely what it will change in *this* config (e.g. "appends `foo` to
+     step. State concretely what it will change in *this* config (e.g. "appends `foo` to
      `platform_toolsets.buzz`"), and whether `agent.disabled_toolsets` / `known_builtin_toolsets` already blocks it.
-     Every new migration means `_config_version` in the repo must be bumped and the live config diff
-     checked after rollout.
+     Every new migration means `_config_version` in the repo must be set to the value on the script's
+     `set repo _config_version` line, and the live config diff checked after rollout.
+   - **`DEFAULT_CONFIG stamp != highest MIGRATIONS entry`** or **`not found in …`**: the script's parser no
+     longer matches upstream's layout. Read the files by hand before trusting that section, then fix the script.
    - **`_RECENTLY_SHIPPED_TOOLSETS` … AUTO-ENABLES**: it turns on for Buzz at runtime. Recommend
      `agent.disabled_toolsets` unless the owner wants it.
    - **Plugin `default ON`**: describe what the toolset's tools do and recommend recording it in

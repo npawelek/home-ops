@@ -8,6 +8,7 @@ upstream tags and map it against the repo's Hermes config.yaml. Static only: fet
 `gh api` and parses it with ast/yaml; nothing from upstream is executed."""
 import argparse
 import ast
+import functools
 import json
 import re
 import subprocess
@@ -19,6 +20,8 @@ import yaml
 REPO = "NousResearch/hermes-agent"
 IMAGE_ROOT = "/opt/hermes"
 DEFAULTS_FILES = ("hermes_cli/config_defaults.py", "hermes_cli/config.py")
+TOOLSET_MODULES = ("tools/toolsets.py", "toolsets.py", "hermes_cli/tools_config.py")
+SHIM_TARGET_RE = re.compile(r'import_module\("([\w.]+)"\)')
 PRIVACY_RE = re.compile(r"telemetry|metric|analytic|update|catalog|share|report|remote|cloud|sync|upload|phone|track", re.I)
 GATING_RE = re.compile(r"platform_toolsets|known_builtin_toolsets|known_plugin_toolsets|disabled_toolsets|skills|plugins|toolset", re.I)
 
@@ -35,8 +38,19 @@ def gh(path, raw=False, jq=None):
   return r.stdout
 
 
+@functools.cache
 def raw(path, ref):
   return gh(f"repos/{REPO}/contents/{path}?ref={urllib.parse.quote(ref, safe='')}", raw=True)
+
+
+def module_src(path, ref):
+  src = raw(path, ref)
+  for _ in range(3):
+    m = SHIM_TARGET_RE.search(src or "")
+    if not (m and "generate_shims" in src.split("\n", 1)[0]):
+      break
+    src = raw(m.group(1).replace(".", "/") + ".py", ref)
+  return src
 
 
 def tree(ref):
@@ -104,38 +118,55 @@ def default_paths(ref):
   return {}
 
 
+def find_assigned(ref, name, modules=TOOLSET_MODULES):
+  for p in modules:
+    src = module_src(p, ref)
+    node = assigned(ast.parse(src), name) if src else None
+    if node is not None:
+      return node
+  return None
+
+
 def configurable_toolsets(ref):
-  src = raw("hermes_cli/tools_config.py", ref) or ""
-  t = ast.parse(src)
-  node = assigned(t, "CONFIGURABLE_TOOLSETS")
-  keys = set()
+  node = find_assigned(ref, "CONFIGURABLE_TOOLSETS")
+  keys = None
   if isinstance(node, ast.List):
+    keys = set()
     for el in node.elts:
       if isinstance(el, ast.Tuple) and el.elts and isinstance(el.elts[0], ast.Constant):
         keys.add(el.elts[0].value)
-  recent = set()
-  node = assigned(t, "_RECENTLY_SHIPPED_TOOLSETS")
-  for c in ast.walk(node) if node else []:
-    if isinstance(c, ast.Constant) and isinstance(c.value, str):
-      recent.add(c.value)
+  node = find_assigned(ref, "_RECENTLY_SHIPPED_TOOLSETS")
+  recent = None if node is None else {c.value for c in ast.walk(node) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
   return keys, recent
 
 
 def toolset_keys(ref):
-  node = assigned(ast.parse(raw("toolsets.py", ref) or ""), "TOOLSETS")
+  node = find_assigned(ref, "TOOLSETS")
   if not isinstance(node, ast.Dict):
-    return set()
+    return None
   return {k.value for k in node.keys if isinstance(k, ast.Constant)}
 
 
 def migrations(ref):
   src = raw("hermes_cli/config_migrations.py", ref) or ""
   t = ast.parse(src)
-  out = {}
-  for n in t.body:
-    m = re.fullmatch(r"_migrate_to_(\d+)", getattr(n, "name", "") or "")
-    if m:
-      out[int(m.group(1))] = ast.get_source_segment(src, n) or ""
+  table = assigned(t, "MIGRATIONS")
+  if not isinstance(table, ast.Tuple):
+    return None
+  defs = {n.name: n for n in t.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+  defs |= {n.targets[0].id: n for n in t.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)}
+  lines = src.splitlines()
+  out, prev = {}, table.lineno
+  for el in table.elts:
+    if not (isinstance(el, ast.Tuple) and len(el.elts) == 2 and isinstance(el.elts[0], ast.Constant)):
+      continue
+    step = el.elts[1]
+    label = step.id if isinstance(step, ast.Name) else ast.unparse(getattr(step, "func", step))
+    target = defs.get(step.id) if isinstance(step, ast.Name) else step
+    body = (ast.get_source_segment(src, target) or "") if target else ""
+    note = " ".join(l.strip().lstrip("#").strip() for l in lines[prev:el.lineno - 1] if l.strip().startswith("#"))
+    out[el.elts[0].value] = (label, body, note)
+    prev = el.end_lineno
   return out
 
 
@@ -217,18 +248,32 @@ def main():
   print()
 
   print("## Config schema migrations")
+  od, nd = default_paths(a.old), default_paths(a.new)
   om, nm = migrations(a.old), migrations(a.new)
+  for ref, m in ((a.old, om), (a.new, nm)):
+    if m is None:
+      print(f"- **MIGRATIONS table not found in hermes_cli/config_migrations.py at {ref}; read it by hand**")
+  om, nm = om or {}, nm or {}
   old_v, new_v = max(om, default=0), max(nm, default=0)
-  print(f"- latest migration: {a.old}={old_v}, {a.new}={new_v}; repo config `_config_version`={ours_version}")
+  old_s, new_s = od.get("_config_version"), nd.get("_config_version")
+  print(f"- latest MIGRATIONS entry: {a.old}={old_v}, {a.new}={new_v}; DEFAULT_CONFIG `_config_version`:"
+        f" {a.old}={old_s}, {a.new}={new_s}; repo config `_config_version`={ours_version}")
+  if new_s != new_v:
+    print(f"- **DEFAULT_CONFIG stamp ({new_s}) != highest MIGRATIONS entry ({new_v}) at {a.new}: the parser is"
+          " missing steps; read config_migrations.py by hand**")
+  target = new_s or new_v
+  if target and (ours_version or 0) < target:
+    print(f"- set repo `_config_version: {target}` (the stamp Hermes writes after migrating)")
   new_migs = [v for v in sorted(nm) if v > (ours_version or old_v)]
   if not new_migs:
     print("- no new migrations")
   for v in new_migs:
-    body = nm[v]
+    label, body, note = nm[v]
     flag = " **[touches gating keys]**" if GATING_RE.search(body) else ""
-    doc = (ast.get_docstring(ast.parse(body).body[0]) or "").split("\n")[0]
+    first = ast.parse(body).body[0] if body else None
+    doc = (ast.get_docstring(first) or "").split("\n")[0] if isinstance(first, (ast.FunctionDef, ast.AsyncFunctionDef)) else ""
     comments = " ".join(l.strip().lstrip("# ") for l in body.splitlines()[1:6] if l.strip().startswith("#"))
-    print(f"- `_migrate_to_{v}`{flag}: {doc or comments or '(no description; read the source)'}")
+    print(f"- `{v}` (`{label}`){flag}: {note or doc or comments or '(no description; read the source)'}")
   print()
 
   print("## Skills (served read-only from the image via skills.external_dirs)")
@@ -290,6 +335,15 @@ def main():
   oc, _ = configurable_toolsets(a.old)
   nc, recent = configurable_toolsets(a.new)
   ok, nk = toolset_keys(a.old), toolset_keys(a.new)
+  found = (("TOOLSETS", a.old, ok), ("TOOLSETS", a.new, nk), ("CONFIGURABLE_TOOLSETS", a.old, oc),
+           ("CONFIGURABLE_TOOLSETS", a.new, nc), ("_RECENTLY_SHIPPED_TOOLSETS", a.new, recent))
+  missing = [f"`{n}` at {r}" for n, r, s in found if s is None]
+  if missing:
+    print(f"- **not found in {', '.join(TOOLSET_MODULES)}: {', '.join(missing)}; the module moved, find it by hand**")
+  recent = recent or set()
+  if any(s is None for s in (ok, nk, oc, nc)):
+    oc = nc = ok = nk = set()
+    print("- toolset diff skipped")
   for k in sorted((nc - oc) | (nk - ok)):
     state = ("enabled (listed)" if k in allowed else "denied (agent.disabled_toolsets)" if k in disabled_ts
              else "declined (known_builtin_toolsets)" if k in known_builtin else "off unless a migration or _RECENTLY_SHIPPED adds it")
@@ -384,7 +438,6 @@ def main():
   print()
 
   print("## Config keys")
-  od, nd = default_paths(a.old), default_paths(a.new)
   mine = set()
 
   def w(d, pre):
