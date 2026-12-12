@@ -176,7 +176,7 @@ gateway:
           - 15bfbfcd-a4f6-4c7b-847b-c54be23086bf
         require_mention: false
         allow_all_users: false
-_config_version: 56
+_config_version: 57
 _default_plugins_installed:
   - google
   - hermes-mobile-app-connector
