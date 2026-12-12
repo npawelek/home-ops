@@ -30,27 +30,20 @@ share the server ABI. The digest Renovate pins is GitHub's sha256 of the release
 
 1. **Parse the diff.** For each changed line, record repo, old and new tag, and old and new sha256.
    A line whose tag is unchanged but whose sha256 changed is a re-uploaded asset: Supply-chain HIGH.
-2. **Stage 3d at full depth for every plugin.** Read the full diff of every commit in range, not just
-   the flagged ones. Plugins are small repos that run with credentials. For `jellyfin/*` repos,
-   commits from Renovate or Dependabot still count: check the dependency they change.
-   Standing risk, and a fact to recheck on every bump: `danieladov/jellyfin-plugin-mergeversions`
-   and `n00bcodr/JellyfinTweaks` have no release CI. Each maintainer builds the zips and uploads them
-   from their own account, so nothing ties a zip to the tagged source. Report it each time. If the
-   uploader ever changes, escalate. Jellyfin Tweaks also serves a script that runs in every user's
-   browser session, so read every change to `applyTweaks.js`, `configPage.html` and the injection
-   code (`ScriptInjectionStartupFilter`, `TransformationPatches`, `InjectScript`) in full. Script
-   that reads tokens or sends requests to another origin is Supply-chain HIGH.
+2. **Full supply-chain review is always required.** Every plugin PR needs `pr-supply-chain-review`
+   (its `references/jellyfin-plugins.md` holds the plugin rules). Run only the triage here, and
+   mark the PR REVIEW REQUIRED until the full review is done. Standing risk, rechecked on every bump
+   by the triage's uploader check: `danieladov/jellyfin-plugin-mergeversions` and
+   `n00bcodr/JellyfinTweaks` have no release CI, and each maintainer uploads the zips by hand.
+   Report it each time. If the uploader ever changes, escalate.
 3. **Inspect the artifact.** In a new, empty scratch directory:
    ```bash
    curl -fsSL -o new.zip "https://github.com/<repo>/releases/download/<new_tag>/<asset>"
-   curl -fsSL -o old.zip "https://github.com/<repo>/releases/download/<old_tag>/<old_asset>"
    shasum -a 256 new.zip    # must equal the PR's new sha256
-   diff <(unzip -Z1 old.zip | sort) <(unzip -Z1 new.zip | sort)
    unzip -p new.zip meta.json | jq '{name, version, targetAbi}'
    ```
-   In `<asset>`, `%v` is the tag with any `<line>/` prefix and leading `v` removed. A DLL that is new
-   in the zip is a new bundled dependency, so trace it to a commit that adds the package. Never load
-   or run the DLLs.
+   In `<asset>`, `%v` is the tag with any `<line>/` prefix and leading `v` removed. Never load or
+   run the DLLs.
 4. **ABI compatibility.** The **Jellyfin Plugins** check on the PR (`.github/workflows/jellyfin-plugins.yaml`)
    is the authority. It installs `plugins.txt` with the real installer, boots the exact server image
    from the HelmRelease twice, and fails unless every declared plugin is `Active`. It also fails if
@@ -88,7 +81,7 @@ For a server bump that changes `major.minor`, or a red check:
 - Edit `plugins.txt` on the server PR's branch so they land together. Take the tag and sha256 from
   the release asset `digest`. For per-ABI zips, change the zip name, and the `_12.0` token in the
   transform in `.renovaterc.json5`, to the new ABI. Each new plugin version still goes through
-  steps 2–3.
+  steps 2–3, including the full supply-chain review.
 - Re-run the check. Merge only when it is green.
 - A check failure that isn't a plugin status (directories changed, repositories differ, third pass
   not idempotent, `autoUpdate` reset, the update task ID no longer resolves to `PluginUpdates`) means Jellyfin
@@ -151,11 +144,10 @@ a line and take the sha256 from the release asset:
 mise x -- gh api "repos/<repo>/releases/tags/<tag>" --jq '.assets[] | select(.name|endswith(".zip")) | "\(.name) \(.digest)"'
 ```
 If the release has one zip per ABI, pin the zip for the current server line (step 5). A new plugin
-gets the full Stage 3d review of the whole repository, not just a range. Check: who maintains it,
-whether CI builds the release, and what the plugin reads and sends out. If the repo's tags don't
+gets the full `pr-supply-chain-review` of the whole repository, not just a range. If the repo's tags don't
 follow `vN` or `X.Y.Z`, add a `versioning` packageRule in `.renovaterc.json5`. Otherwise add the repo
 to the `X.Y.Z or X.Y.Z.W` rule, so `loose` versioning applies. If no repository in
 `repositories.txt` lists the plugin's GUID, add the one its README gives; the smoke test fails
-without it. A new repository gets the same scrutiny as its plugins, though Jellyfin only reads it. To remove a plugin, delete its line.
+without it. A new repository gets the same review as its plugins, though Jellyfin only reads it. To remove a plugin, delete its line.
 Its configuration XML stays in `plugins/configurations/`. Icons are `resources/icons/<name>.png`,
 listed in the `jellyfin-plugin-icons` generator. The smoke test fails on an icon with no plugin.
