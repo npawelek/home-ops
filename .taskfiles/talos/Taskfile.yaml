@@ -179,6 +179,7 @@ tasks:
         sh: yq '[.nodes[] | select(.role != "control-plane") | .host] | join(" ")' {{.TALOS_DIR}}/topf.yaml
       WORKERS: '{{.WORKERS | default .TOPF_WORKERS}}'
     cmds:
+      - task: :longhorn:wait-healthy
       - |
         echo "==> Upgrading control plane components to {{.KUBERNETES_VERSION}} (no drain)..."
         talosctl --nodes {{.CONTROL_PLANE_IP}} upgrade-k8s --to '{{.KUBERNETES_VERSION}}' --upgrade-kubelet=false
@@ -247,6 +248,69 @@ tasks:
           topf_workers=$(yq '.nodes[] | select(.role != "control-plane") | .host' {{.TALOS_DIR}}/topf.yaml)
           [ "$(printf '%s\n' {{.WORKERS}} | sort | tr '\n' ' ')" = "$(echo "${topf_workers}" | sort | tr '\n' ' ')" ]
         msg: 'WORKERS="{{.WORKERS}}" must list every worker in talos/topf.yaml exactly once'
+
+  reboot-safe:
+    desc: >-
+      Reboot nodes one at a time, gating each on drain PDBs and Longhorn rebuild
+      [NODES=every node in topf order (e.g. "donnager hammurabi rocinante")]
+    dir: '{{.TALOS_DIR}}'
+    prompt: Reboot {{.NODES}} one at a time... continue?
+    vars:
+      TOPF_NODES:
+        sh: yq '[.nodes[].host] | join(" ")' {{.TALOS_DIR}}/topf.yaml
+      NODES: '{{.NODES | default .TOPF_NODES}}'
+    cmds:
+      - task: :longhorn:wait-healthy
+      - |
+        set -euo pipefail
+        total=$(echo {{.NODES}} | wc -w | tr -d ' ')
+        count=0
+        done_hosts=""
+        for host in {{.NODES}}; do
+          count=$((count + 1))
+          pending=$(for h in {{.NODES}}; do
+            case " ${done_hosts} ${host} " in *" ${h} "*) ;; *) printf '%s ' "${h}" ;; esac
+          done)
+          ip=$(HOST="${host}" yq '.nodes[] | select(.host == strenv(HOST)) | .ip' {{.TALOS_DIR}}/topf.yaml)
+          echo ""
+          echo "==> [${count}/${total}] Rebooting ${host} (${ip})..."
+          task cnpg:healthy
+          task cnpg:evacuate HOST="${host}" DONE="${done_hosts}" PENDING="${pending}"
+          echo "    Draining ${host} (up to 30m for PDBs)..."
+          kubectl drain "${host}" --ignore-daemonsets --delete-emptydir-data --timeout=30m
+          boot=$(kubectl get node "${host}" -o jsonpath='{.status.nodeInfo.bootID}')
+          talosctl --nodes "${ip}" reboot --wait
+          echo "    Waiting for ${host} to report a new boot and be Ready..."
+          deadline=$(( $(date +%s) + 600 ))
+          until [ "$(kubectl get node "${host}" -o jsonpath='{.status.nodeInfo.bootID}')" != "${boot}" ]; do
+            if [ "$(date +%s)" -ge "${deadline}" ]; then
+              echo "x ${host} did not report a new bootID within 10m; leaving it cordoned." >&2
+              exit 1
+            fi
+            sleep 5
+          done
+          kubectl wait node "${host}" --for=condition=Ready --timeout=10m
+          echo "    Uncordoning ${host}..."
+          kubectl uncordon "${host}"
+          echo "    Waiting for Longhorn to finish rebuilding before the next node..."
+          task longhorn:wait-healthy
+          done_hosts="${done_hosts} ${host}"
+          echo "==> [${count}/${total}] ${host} complete."
+        done
+        task cnpg:healthy
+        echo ""
+        echo "==> Rebooted {{.NODES}}."
+    preconditions:
+      - talosctl config info
+      - test -f {{.TALOSCONFIG}}
+      - test -f {{.KUBECONFIG}}
+      - which kubectl talosctl task yq jq
+      - sh: |
+          for host in {{.NODES}}; do
+            HOST="${host}" yq -e '.nodes[] | select(.host == strenv(HOST))' {{.TALOS_DIR}}/topf.yaml >/dev/null \
+              || exit 1
+          done
+        msg: 'NODES="{{.NODES}}" must only list hosts in talos/topf.yaml'
 
   reset:
     desc: Resets nodes back to maintenance mode

@@ -284,9 +284,12 @@ failed. That is the signal, not an error.
 
 > [!IMPORTANT]
 > Most config changes apply without a reboot — check `task talos:diff` output for
-> "without a reboot". If a change *does* require one, do not use `task talos:apply`: it
-> would roll all six nodes with only a 30s gap. Apply per node with `talos:apply-node`
-> and run `task longhorn:wait-healthy` between workers, as in the upgrade section below.
+> "without a reboot". If a change *does* require one, apply it with
+> `task talos:apply MODE=no-reboot`, then roll the reboots with
+> `task talos:reboot-safe [NODES="…"]`, which drains, reboots, and waits for Longhorn
+> between every node. Never drain and reboot by hand: on 2026-12-07, three workers
+> rebooted 6–11 minutes apart, before their Longhorn rebuilds finished, and about 10
+> volumes had to be restored from backup.
 
 `topf` renders and applies in one step, so there is no separate generate step. Use
 `task talos:render` to write the generated configs to `talos/output/` for inspection —
@@ -472,12 +475,13 @@ task longhorn:wait-healthy
 task longhorn:status
 ```
 
-Only **attached** volumes are gated on. While a node is cordoned, workloads that cannot
-schedule elsewhere sit `Pending` and their volumes stay `detached` with
-`robustness: unknown` — those can only attach again *after* the node is uncordoned, so
-waiting on them would deadlock. They are reported as `(N detached, not gated)` rather
-than waited on. A `faulted` volume fails the task immediately, since waiting cannot
-recover it.
+Attached volumes are gated on `robustness: healthy` and, for best-effort volumes, on a
+healthy replica on the node they are attached to. Detached volumes report
+`robustness: unknown`, so they are gated on their replicas instead: `numberOfReplicas`
+of them must be healthy. Longhorn's `offlineReplicaRebuilding` repairs these without a
+pod attaching them. Run the gate only after uncordoning, since instance-manager cannot
+rebuild on a cordoned node. A `faulted` volume fails the task immediately, since
+waiting cannot recover it.
 
 Control-plane nodes (m1/m2/m3) hold no Longhorn replicas — Longhorn only manages the
 three workers — so they need no wait between them; only etcd quorum matters there.

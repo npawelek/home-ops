@@ -40,8 +40,10 @@ spec:
       removeSnapshotsDuringFilesystemTrim: true
       fastReplicaRebuildEnabled: true
       allowCollectingLonghornUsageMetrics: false
-      # Repair performance
-      replicaReplenishmentWaitInterval: 30
+      # Repair performance: wait long enough for a rebooted node's replicas to return and
+      # fast-rebuild only the delta, instead of a full copy onto the third node
+      replicaReplenishmentWaitInterval: 600
+      offlineReplicaRebuilding: true
       concurrentReplicaRebuildPerNodeLimit: 10
       # Backup/restore performance
       backupConcurrentLimit: 5

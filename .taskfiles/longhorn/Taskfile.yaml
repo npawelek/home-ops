@@ -23,7 +23,7 @@ tasks:
       - which kubectl yq
 
   wait-healthy:
-    desc: Block until every Longhorn volume is healthy and fully replicated [TIMEOUT=10800]
+    desc: Block until every Longhorn volume is healthy, fully replicated and local [TIMEOUT=10800]
     # Every volume here is numberOfReplicas=2 across three workers, so a rebooted worker
     # leaves its volumes on ONE healthy replica. Rebooting the next worker before the
     # rebuild finishes can strand a volume.
@@ -33,20 +33,29 @@ tasks:
     # percentage, but a replica can be queued (WO) with no rebuildStatus yet, so it is
     # used for progress reporting only - never to decide completion.
     #
-    # ONLY attached volumes are gated on. A detached volume reports robustness=unknown and
-    # has no running replicas to rebuild, so it can never reach `healthy` on its own. While
-    # a node is cordoned, workloads that cannot schedule elsewhere sit Pending and their
-    # volumes stay detached - gating on those deadlocks, because they only attach again
-    # AFTER the node is uncordoned. They are counted and reported, never waited on.
+    # A detached volume reports robustness=unknown, so it is gated on its replicas instead:
+    # numberOfReplicas of them must be active and healthy (healthyAt set, no failedAt, last
+    # healthy no earlier than last failed). Otherwise a
+    # volume that detaches mid-rebuild passes with its only good copy on the next node to
+    # be drained, and allow-if-replica-is-stopped lets that drain through. Longhorn's
+    # offlineReplicaRebuilding repairs these without a pod attaching them. Run this only
+    # after uncordoning: instance-manager cannot rebuild on a cordoned node.
     # `faulted` fails immediately: no amount of waiting recovers it.
     #
+    # Robustness alone passes before best-effort data locality settles. When a drained pod
+    # lands on a node without a replica, Longhorn adds a third replica there, rebuilds it,
+    # then drops a remote one - and the volume reports `healthy` the whole time. So an
+    # attached best-effort volume is also gated on an RW replica on its own node and no
+    # surplus replica. Volumes attached to a node with no schedulable Longhorn disk can
+    # never become local and are skipped; strict-local and disabled need no check.
+    #
     # TIMEOUT is a runaway guard, NOT an expectation. Rebuild time tracks actual data over
-    # the slowest link involved: donnager and hammurabi are 2.5Gbps, pella is 10Gbps, so
-    # any rebuild touching the first two is capped there regardless of pella's NIC.
-    # Observed runs are 30-45 min; a fuller or busier cluster is slower, and pella alone
-    # holds ~420 GiB provisioned. Default 3h so the guard never fires before a genuinely
-    # healthy rebuild completes. Watch the progress lines to judge liveness; raise TIMEOUT
-    # rather than lowering it.
+    # the slowest link involved (donnager and hammurabi are 2.5Gbps). On 2026-12-07 a
+    # worker's replicas were healthy 10-16 min after it booted, with locality rebuilds for
+    # evicted pods still running on other nodes; with pella in the cluster it was 30-45
+    # min. Default 3h so the guard never fires before a genuinely healthy rebuild
+    # completes. Watch the progress lines to judge liveness; raise TIMEOUT rather than
+    # lowering it.
     vars:
       TIMEOUT: '{{.TIMEOUT | default "10800"}}'
       INTERVAL: '{{.INTERVAL | default "30"}}'
@@ -55,51 +64,83 @@ tasks:
       - |
         start=$(date +%s)
         deadline=$(( start + {{.TIMEOUT}} ))
-        echo "==> Waiting for all Longhorn volumes to report healthy (guard {{.TIMEOUT}}s)..."
+        echo "==> Waiting for all Longhorn volumes to report healthy and local (guard {{.TIMEOUT}}s)..."
         while true; do
-          vols=$(kubectl -n longhorn-system get volumes.longhorn.io -o json)
-          faulted=$(echo "$vols" | yq -r '.items[] | select(.status.robustness == "faulted") | .metadata.name')
+          lh=$(kubectl -n longhorn-system get \
+            volumes.longhorn.io,replicas.longhorn.io,engines.longhorn.io,nodes.longhorn.io -o json)
+          faulted=$(echo "$lh" \
+            | jq -r '.items[] | select(.kind == "Volume" and .status.robustness == "faulted") | .metadata.name')
           if [ -n "$faulted" ]; then
             echo "x Volume(s) FAULTED - waiting will not recover these:" >&2
             echo "$faulted" | sed 's/^/    /' >&2
             exit 1
           fi
-          unhealthy=$(echo "$vols" \
-            | yq -r '.items[]
-                     | select(.status.state == "attached" and .status.robustness != "healthy")
+          unhealthy=$(echo "$lh" \
+            | jq -r '.items[]
+                     | select(.kind == "Volume" and .status.state == "attached" and .status.robustness != "healthy")
                      | .metadata.name')
-          detached=$(echo "$vols" | yq -r '[.items[] | select(.status.state != "attached")] | length')
+          stranded=$(echo "$lh" | jq -r '
+            .items as $all
+            | [$all[] | select(.kind == "Replica" and .spec.active
+                  and (.spec.failedAt // "") == "" and (.spec.healthyAt // "") != ""
+                  and (.spec.lastFailedAt // "") <= (.spec.lastHealthyAt // ""))
+               | .spec.volumeName] as $good
+            | $all[]
+            | select(.kind == "Volume" and .status.state != "attached")
+            | .metadata.name as $v
+            | select(([$good[] | select(. == $v)] | length) < .spec.numberOfReplicas)
+            | .metadata.name')
+          nonlocal=$(echo "$lh" | jq -r '
+            .items as $all
+            | [$all[] | select(.kind == "Node" and .spec.allowScheduling and any(.spec.disks[]; .allowScheduling))
+               | .metadata.name] as $nodes
+            | [$all[] | select(.kind == "Engine")
+               | .status.replicaModeMap // {} | to_entries[] | select(.value == "RW") | .key] as $rw
+            | [$all[] | select(.kind == "Replica" and .status.currentState == "running")] as $running
+            | [$running[] | select(.metadata.name | IN($rw[])) | .spec.volumeName + "@" + .spec.nodeID] as $localrw
+            | $all[]
+            | select(.kind == "Volume" and .status.state == "attached" and .spec.dataLocality == "best-effort")
+            | select(.status.currentNodeID | IN($nodes[]))
+            | .metadata.name as $v
+            | select(((.metadata.name + "@" + .status.currentNodeID) | IN($localrw[]) | not)
+                or ([$running[] | select(.spec.volumeName == $v)] | length) > .spec.numberOfReplicas)
+            | .metadata.name + " (on " + .status.currentNodeID + ")"')
+          detached=$(echo "$lh" \
+            | jq -r '[.items[] | select(.kind == "Volume" and .status.state != "attached")] | length')
           now=$(date +%s)
           elapsed=$(( now - start ))
-          if [ -z "$unhealthy" ]; then
-            att=$(echo "$vols" | yq -r '[.items[] | select(.status.state == "attached")] | length')
-            printf '==> All %s attached Longhorn volumes healthy after %dm%02ds' \
+          if [ -z "$unhealthy" ] && [ -z "$stranded" ] && [ -z "$nonlocal" ]; then
+            att=$(echo "$lh" | jq -r '[.items[] | select(.kind == "Volume" and .status.state == "attached")] | length')
+            printf '==> All %s attached Longhorn volumes healthy and local after %dm%02ds' \
               "$att" $(( elapsed / 60 )) $(( elapsed % 60 ))
-            [ "$detached" -gt 0 ] && printf ' (%s detached, not gated)' "$detached"
+            [ "$detached" -gt 0 ] && printf ' (%s detached, replicas healthy)' "$detached"
             printf '.\n'
             break
           fi
-          count=$(echo "$unhealthy" | wc -l | tr -d ' ')
-          progress=$(kubectl -n longhorn-system get engines.longhorn.io -o json \
-            | yq -r '.items[].status.rebuildStatus // {} | to_entries | .[] | .value.progress' \
+          count=$(printf '%s' "$unhealthy" | awk 'NF{n++} END{print n+0}')
+          scount=$(printf '%s' "$stranded" | awk 'NF{n++} END{print n+0}')
+          relocating=$(printf '%s' "$nonlocal" | awk 'NF{n++} END{print n+0}')
+          progress=$(echo "$lh" \
+            | jq -r '.items[] | select(.kind == "Engine")
+                     | .status.rebuildStatus // {} | to_entries[] | .value.progress' \
             | awk 'NF{n++; s+=$1}
                    END{if (n) printf "syncing %d, avg %d%%", n, s/n; else printf "queued, no sync yet"}')
           if [ "$now" -ge "$deadline" ]; then
-            printf 'x Timed out after %dm with %s attached volume(s) still degraded (%s):\n' \
-              $(( elapsed / 60 )) "$count" "$progress" >&2
-            echo "$unhealthy" | sed 's/^/    /' >&2
+            printf 'x Timed out after %dm: %s degraded, %s detached degraded, %s not yet local (%s):\n' \
+              $(( elapsed / 60 )) "$count" "$scount" "$relocating" "$progress" >&2
+            [ -n "$unhealthy" ] && echo "$unhealthy" | sed 's/^/    degraded:  /' >&2
+            [ -n "$stranded" ] && echo "$stranded" | sed 's/^/    detached:  /' >&2
+            [ -n "$nonlocal" ] && echo "$nonlocal" | sed 's/^/    non-local: /' >&2
             echo "  Still advancing? Re-run with a longer TIMEOUT. Stalled? task longhorn:status" >&2
             exit 1
           fi
-          printf '    [%3dm%02ds] %s rebuilding, %s' \
-            $(( elapsed / 60 )) $(( elapsed % 60 )) "$count" "$progress"
-          [ "$detached" -gt 0 ] && printf ' (%s detached, skipped)' "$detached"
-          printf '\n'
+          printf '    [%3dm%02ds] %s rebuilding, %s detached degraded, %s relocating, %s\n' \
+            $(( elapsed / 60 )) $(( elapsed % 60 )) "$count" "$scount" "$relocating" "$progress"
           sleep {{.INTERVAL}}
         done
     preconditions:
       - test -f {{.KUBECONFIG}}
-      - which kubectl yq
+      - which kubectl jq
 
   backup-gc:
     desc: Delete backups of Longhorn volumes deleted more than GRACE_DAYS ago [DRY_RUN=true GRACE_DAYS=28]
