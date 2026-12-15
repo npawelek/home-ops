@@ -23,7 +23,7 @@ spec:
           initContainers:
             - name: fix-ssh-permissions
               # yamllint disable-line rule:line-length
-              image: docker.io/alpine/ansible:2.22.0@sha256:4263d28b16d96f33fd229ac5a65df64cec14333d77c2845a1a0a29904f1d0b20
+              image: docker.io/alpine/ansible:2.22.1@sha256:7c33d348f486ef69a42abcd211db413e321885b11b7ee3cc35599b9f7ef32237
               command:
                 - sh
                 - -c
