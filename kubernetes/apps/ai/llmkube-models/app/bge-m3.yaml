@@ -28,7 +28,7 @@ spec:
   mode: embedding
   runtime: llamacpp
   # yamllint disable-line rule:line-length
-  image: ghcr.io/ggml-org/llama.cpp:server-vulkan-b13186@sha256:0f0000123b6eb05945e00759b07f89f245b6b20395e60b3bd919267d2440d416
+  image: ghcr.io/ggml-org/llama.cpp:server-vulkan-b13258@sha256:c257dbd409cf1c7648a0caeaf478fae944d1593bf4851fb14998e12becd3a871
   replicas: 1
   priority: batch
   podSecurityContext:
