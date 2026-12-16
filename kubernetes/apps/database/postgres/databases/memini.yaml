@@ -16,7 +16,7 @@ spec:
       # CNPG runs ALTER EXTENSION ... UPDATE TO when this changes; Renovate bumps it with the image in app/cluster.yaml
       # yamllint disable-line rule:line-length
       # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/pgvector extractVersion=^(?<version>\d+\.\d+\.\d+)-18-trixie$
-      version: 0.8.7
+      version: 1.0.0
     - name: vchord
       ensure: present
       # CNPG runs ALTER EXTENSION ... UPDATE TO when this changes; Renovate bumps it with the image in app/cluster.yaml
