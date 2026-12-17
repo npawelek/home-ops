@@ -23,7 +23,7 @@ spec:
           app:
             image:
               repository: ghcr.io/npawelek/jellyfin-helpers
-              tag: 2026.12.6@sha256:7ecd3761f84109f309492b344147a4478e33fca56b47b72b63a1227edc30e416
+              tag: 2026.12.12@sha256:3c1e953d96ae51b56e6807238f7dcab38fd78be8cf08458be93472dba3166d99
             envFrom:
               - secretRef:
                   name: jellyfin-helpers-secrets
