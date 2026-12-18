@@ -50,6 +50,7 @@ spec:
             protocol: TCP
     route:
       nodered:
+        forceRename: ${APP}
         parentRefs:
           - name: envoy-internal
             namespace: gateway
