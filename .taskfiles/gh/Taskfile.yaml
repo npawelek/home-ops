@@ -4,16 +4,51 @@ version: '3'
 tasks:
 
   pr-list:
-    desc: List open PRs as PR# / checks / title, PR# bare for gh:merge
+    desc: List open PRs untouched for DAYS as PR# / last version change (* = last push) / checks / title [DAYS=2]
+    vars:
+      DAYS: '{{.DAYS | default "2"}}'
     silent: true
     cmd: |
-      gh pr list --limit 200 --json number,title,statusCheckRollup --jq '
-        .[] | [.statusCheckRollup[] | (.conclusion // .state // "") | ascii_upcase] as $c
+      gh api graphql -F owner='{owner}' -F repo='{repo}' -f query='
+        query($owner: String!, $repo: String!) {
+          repository(owner: $owner, name: $repo) {
+            pullRequests(states: OPEN, first: 100, orderBy: {field: CREATED_AT, direction: DESC}) {
+              nodes {
+                number
+                title
+                createdAt
+                timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1) {
+                  nodes { ... on RenamedTitleEvent { createdAt } }
+                }
+                commits(last: 1) {
+                  nodes {
+                    commit {
+                      committedDate
+                      statusCheckRollup {
+                        contexts(first: 100) {
+                          nodes {
+                            ... on CheckRun { conclusion status }
+                            ... on StatusContext { state }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }' --jq '
+        .data.repository.pullRequests.nodes[] | .commits.nodes[0].commit as $commit
+        | [$commit.statusCheckRollup.contexts.nodes[]? | (.conclusion // .state // "") | ascii_upcase] as $c
         | (if   ($c | any(IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"))) then "fail"
            elif ($c | length) == 0 then "none"
            elif ($c | any(IN("", "PENDING", "EXPECTED"))) then "pending"
            else "pass" end) as $checks
-        | "\(.number)\t\($checks)\t\(.title)"' \
+        | (.title | contains("➔")) as $versioned
+        | (if $versioned then (.timelineItems.nodes[0].createdAt // .createdAt) else $commit.committedDate end) as $ts
+        | select(($ts | fromdateiso8601) < (now - {{.DAYS}} * 86400))
+        | "\(.number)\t\($ts[0:10])\(if $versioned then "" else "*" end)\t\($checks)\t\(.title)"' \
         | column -t -s "$(printf '\t')"
     preconditions:
       - which gh column
