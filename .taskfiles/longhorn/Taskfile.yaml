@@ -142,6 +142,98 @@ tasks:
       - test -f {{.KUBECONFIG}}
       - which kubectl jq
 
+  engine-catchup:
+    desc: >-
+      Hibernate each CNPG cluster whose strict-local volumes are on an old engine so Longhorn
+      upgrades them offline [ORDER="ns/name ..." TIMEOUT=300]
+    prompt: Hibernate each CNPG cluster on an old Longhorn engine (~1.5 min downtime each)... continue?
+    vars:
+      ORDER: '{{.ORDER | default "database/timescale auth/authentik-postgres database/postgres"}}'
+      TIMEOUT: '{{.TIMEOUT | default "300"}}'
+    silent: true
+    cmds:
+      - |
+        set -euo pipefail
+        want=$(kubectl -n longhorn-system get settings.longhorn.io default-engine-image -o jsonpath='{.value}')
+        stale() {
+          kubectl -n longhorn-system get volumes.longhorn.io -o json | jq -r --arg want "${want}" \
+            --argjson pvcs "$(kubectl get pvc -A -l cnpg.io/cluster -o json)" '
+            ($pvcs.items | map({key: (.metadata.namespace + "/" + .metadata.name),
+              value: (.metadata.namespace + "/" + .metadata.labels["cnpg.io/cluster"])}) | from_entries) as $c
+            | .items[]
+            | select(.spec.dataLocality == "strict-local" and .status.currentImage != $want)
+            | .status.kubernetesStatus as $k
+            | [($c[($k.namespace // "") + "/" + ($k.pvcName // "")] // "-"), .metadata.name] | @tsv'
+        }
+        list=$(stale)
+        if [ -z "${list}" ]; then
+          echo "==> No strict-local volumes behind ${want##*:}."
+          exit 0
+        fi
+        other=$(echo "${list}" | awk -F'\t' '$1 == "-" {print $2}')
+        [ -n "${other}" ] && echo "! Not CNPG, skipping:" ${other} >&2
+        found=$(echo "${list}" | awk -F'\t' '$1 != "-" {print $1}' | sort -u)
+        clusters=""
+        for c in {{.ORDER}} ${found}; do
+          case " ${found} " in *" ${c} "*) ;; *) continue ;; esac
+          case " ${clusters} " in *" ${c} "*) ;; *) clusters="${clusters} ${c}" ;; esac
+        done
+
+        hibernated=""
+        wake() {
+          [ -z "${hibernated}" ] && return
+          kubectl -n "${hibernated%/*}" annotate clusters.postgresql.cnpg.io "${hibernated#*/}" \
+            cnpg.io/hibernation=off --overwrite >/dev/null
+          echo "==> ${hibernated} woken"
+          hibernated=""
+        }
+        trap wake EXIT
+
+        for c in ${clusters}; do
+          ns=${c%/*}; name=${c#*/}
+          get() { kubectl -n "${ns}" get clusters.postgresql.cnpg.io "${name}" -o jsonpath="$1"; }
+          echo "==> ${c}: $(echo "${list}" | awk -F'\t' -v c="${c}" '$1 == c' | wc -l | tr -d ' ') volume(s) behind"
+          task cnpg:wait-streaming CLUSTER="${c}" TIMEOUT=600
+          primary=$(get '{.status.currentPrimary}')
+          instances=$(get '{.spec.instances}')
+
+          kubectl -n "${ns}" annotate clusters.postgresql.cnpg.io "${name}" \
+            cnpg.io/hibernation=on --overwrite >/dev/null
+          hibernated="${c}"
+          echo "==> ${c} hibernated, waiting for offline engine upgrade..."
+          deadline=$(( $(date +%s) + {{.TIMEOUT}} ))
+          while stale | awk -F'\t' -v c="${c}" '$1 == c {f=1} END{exit !f}'; do
+            if [ "$(date +%s)" -ge "${deadline}" ]; then
+              echo "x ${c}: volumes not upgraded after {{.TIMEOUT}}s" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+          wake
+
+          deadline=$(( $(date +%s) + 600 ))
+          until [ "$(get '{.status.readyInstances}')" = "${instances}" ] \
+            && [ "$(get '{.status.phase}')" = "Cluster in healthy state" ]; do
+            if [ "$(date +%s)" -ge "${deadline}" ]; then
+              echo "x ${c}: not healthy 10m after wake ($(get '{.status.phase}'))" >&2
+              exit 1
+            fi
+            sleep 5
+          done
+          now=$(get '{.status.currentPrimary}')
+          if [ "${now}" != "${primary}" ]; then
+            echo "x ${c}: primary changed ${primary} -> ${now}" >&2
+            exit 1
+          fi
+          task cnpg:wait-streaming CLUSTER="${c}" TIMEOUT=600
+          echo "==> ${c} on ${want##*:}, primary ${primary}"
+        done
+        kubectl -n longhorn-system get engineimages.longhorn.io \
+          -o custom-columns=IMAGE:.spec.image,STATE:.status.state,REFS:.status.refCount
+    preconditions:
+      - test -f {{.KUBECONFIG}}
+      - which kubectl jq
+
   backup-gc:
     desc: Delete backups of Longhorn volumes deleted more than GRACE_DAYS ago [DRY_RUN=true GRACE_DAYS=28]
     cmd: '{{.SCRIPTS_DIR}}/longhorn/backup-gc.sh'
