@@ -12,6 +12,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
+      EXT_AUTH_TARGET: victoriametrics-server
     substituteFrom:
       - name: cluster-secrets
         kind: Secret
