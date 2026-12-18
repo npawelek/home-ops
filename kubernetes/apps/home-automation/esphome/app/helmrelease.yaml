@@ -97,6 +97,7 @@ spec:
             port: 8080
     route:
       app:
+        forceRename: "{{ .Release.Name }}"
         hostnames: ["{{.Release.Name}}.${SECRET_DOMAIN}"]
         parentRefs:
           - name: envoy-internal

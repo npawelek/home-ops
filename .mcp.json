@@ -1,5 +1,16 @@
 {
   "mcpServers": {
+    "esphome": {
+      "type": "stdio",
+      "command": "mise",
+      "args": [
+        "x",
+        "--",
+        "sh",
+        "-c",
+        "exec mcp-remote \"https://esphome.${SECRET_DOMAIN}/api/mcp\" --header \"Authorization: Basic $(printf '%s' \"esphome-mcp:${ESPHOME_MCP_TOKEN}\" | base64)\""
+      ]
+    },
     "flux-operator-mcp": {
       "type": "stdio",
       "command": "mise",
