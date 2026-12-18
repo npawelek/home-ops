@@ -4,7 +4,7 @@ version: '3'
 tasks:
 
   pr-list:
-    desc: List open PRs untouched for DAYS as PR# / last version change (* = last push) / checks / title [DAYS=2]
+    desc: List PRs untouched for DAYS as PR# / last version change (* = push) / checks / title [DAYS=2]
     vars:
       DAYS: '{{.DAYS | default "2"}}'
     silent: true
@@ -52,6 +52,13 @@ tasks:
         | column -t -s "$(printf '\t')"
     preconditions:
       - which gh column
+
+  pr-list-all:
+    desc: Same as pr-list, without the DAYS filter
+    cmds:
+      - task: pr-list
+        vars:
+          DAYS: '0'
 
   merge:
     desc: Merge one or more PRs and delete their branches [task gh:merge -- 1662 1660] [METHOD=rebase]
