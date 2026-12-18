@@ -4,7 +4,7 @@ kind: Catalog
 spec:
   sources:
   - repository: ghcr.io/fluxcd/agent-skills
-    tag: v0.4.0
+    tag: v0.5.0
     targetAgents:
     - claude-code
     verify:
@@ -15,20 +15,20 @@ spec:
 status:
   inventory:
   - annotations:
-      org.opencontainers.image.created: "2026-10-26T20:59:21+01:00"
+      org.opencontainers.image.created: "2026-12-10T13:46:39Z"
       org.opencontainers.image.description: AI Agent Skills for Flux CD
       org.opencontainers.image.licenses: Apache-2.0
-      org.opencontainers.image.revision: refs/tags/v0.4.0@sha1:de81eb4ed7e991cac9da05adc2271b1bea8a4304
+      org.opencontainers.image.revision: refs/tags/v0.5.0@sha1:7cc66f42f9b4c4350518c2cf52b743c61072c752
       org.opencontainers.image.source: https://github.com/fluxcd/agent-skills
-      org.opencontainers.image.version: v0.4.0
-    digest: sha256:17167137f570014479ddb210aaf2c296d872c24e780d1c573d5fca288cb6efcd
+      org.opencontainers.image.version: v0.5.0
+    digest: sha256:e79655c56473f405bb22a0c1134de464c72756631cfb85b04131732d32f8b5aa
     id: 8e890a5d
-    lastUpdateAt: "2026-11-21T16:40:44Z"
+    lastUpdateAt: "2026-12-17T23:10:26Z"
     skills:
-    - checksum: h1:1cXOhEfwDPXWqrT+y5w2iKr8EbJnM4mhant8tYMOYFk=
+    - checksum: h1:l3p/mLHj/w5vyw+KNdn4lrSc4REPBNga2fivF3hI4yk=
       name: gitops-cluster-debug
-    - checksum: h1:ppnFfJM6TV1jtO5At37HJFDZvF28+LoeFIPDHWig37M=
+    - checksum: h1:x4PCv35hDgGjUEaElleONmfMImulLzKD4WZxPp4mcRY=
       name: gitops-knowledge
-    - checksum: h1:OuNFAyVYBt/y4fW43sY6uSIHNedTeuzeWZSVOVeLMlo=
+    - checksum: h1:Dj9j4uhUPP/8i/Q7vL1gNhLjoiu0Xd4D2vXsjGYCuvo=
       name: gitops-repo-audit
-    url: ghcr.io/fluxcd/agent-skills:v0.4.0
+    url: ghcr.io/fluxcd/agent-skills:v0.5.0

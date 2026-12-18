@@ -3,7 +3,7 @@ kind: Catalog
 spec:
   sources:
   - repository: ghcr.io/fluxcd/agent-skills
-    tag: v0.4.0
+    tag: v0.5.0
     targetAgents:
     - claude-code
     verify:
