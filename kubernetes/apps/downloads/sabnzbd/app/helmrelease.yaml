@@ -41,6 +41,8 @@ spec:
                 sabnzbd.downloads.svc.cluster,
                 sabnzbd.downloads.svc.cluster.local,
                 sabnzbd.${SECRET_DOMAIN}
+              SABNZBD__VERIFY_XFF_HEADER: 1
+              SABNZBD__XFF_TRUSTED_HOSTS: 10.32.0.0/12
             probes:
               liveness:
                 enabled: true
