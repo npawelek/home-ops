@@ -3,5 +3,6 @@
   "claudeCode.preferredLocation": "sidebar",
   "redhat.telemetry.enabled": false,
   "telemetry.feedback.enabled": false,
-  "workbench.secondarySideBar.defaultVisibility": "visible"
+  "workbench.secondarySideBar.defaultVisibility": "visible",
+  "workbench.settings.enableNaturalLanguageSearch": false
 }

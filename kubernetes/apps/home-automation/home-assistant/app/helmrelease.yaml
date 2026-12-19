@@ -95,8 +95,9 @@ spec:
               - /config
             env:
               TZ: ${TIMEZONE}
-              DISABLE_TELEMETRY: "1"
-              DISABLE_ERROR_REPORTING: "1"
+              CLAUDE_CONFIG_DIR: /config/.vscode/claude
+              CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+              CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1"
               # HASS_SERVER: http://hass-app.home-automation.svc.cluster.local:8123
             envFrom:
               - secretRef:
