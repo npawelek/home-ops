@@ -60,6 +60,8 @@ spec:
               - /config
             env:
               TZ: ${TIMEZONE}
+              DISABLE_TELEMETRY: "1"
+              DISABLE_ERROR_REPORTING: "1"
             envFrom:
               - secretRef:
                   # generated token 071726
