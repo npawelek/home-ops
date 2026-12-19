@@ -30,7 +30,7 @@ spec:
             image: &app_image
               repository: nousresearch/hermes-agent
               # renovate: datasource=docker depName=nousresearch/hermes-agent
-              tag: v1.0.0@sha256:0e964bd756f03328d591d12e5457259fdc494f014defc800dfe36798f9d392a8
+              tag: v1.0.5@sha256:26b503759c276c8cfee55026e47d3153226f9c82ee6d5eec9c6be4ec4e79588a
             env:
               HOME: /opt/data
               HERMES_HOME: /opt/data
