@@ -1,0 +1,5 @@
+{
+  "chat.disableAIFeatures": true,
+  "claudeCode.preferredLocation": "sidebar",
+  "workbench.secondarySideBar.defaultVisibility": "visible"
+}

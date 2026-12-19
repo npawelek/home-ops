@@ -163,6 +163,14 @@ spec:
               - path: /root/.ssh/config
                 subPath: config
                 readOnly: true
+      vscode-machine:
+        type: configMap
+        name: home-assistant-code-server-settings
+        advancedMounts:
+          code-server:
+            code-server:
+              - path: /config/.vscode/Machine
+                readOnly: true
       tmpfs:
         type: emptyDir
         advancedMounts:

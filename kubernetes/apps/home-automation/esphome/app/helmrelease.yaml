@@ -127,6 +127,14 @@ spec:
           code-server:
             code-server:
               - path: /config
+      vscode-machine:
+        type: configMap
+        name: esphome-code-server-settings
+        advancedMounts:
+          code-server:
+            code-server:
+              - path: /config/.vscode/Machine
+                readOnly: true
       cache:
         existingClaim: esphome-cache
         advancedMounts:

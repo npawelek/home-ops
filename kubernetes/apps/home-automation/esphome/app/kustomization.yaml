@@ -5,6 +5,14 @@ resources:
   - ./helmrelease.yaml
   - ./pvc.yaml
   - ./secrets.sops.yaml
+configMapGenerator:
+  - name: esphome-code-server-settings
+    files:
+      - settings.json=./resources/code-server-settings.json
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
 patches:
   - target:
       kind: SecurityPolicy
