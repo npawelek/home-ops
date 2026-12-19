@@ -104,6 +104,7 @@ spec:
             port: 9119
     route:
       app:
+        forceRename: hermes
         hostnames:
           - hermes.${SECRET_DOMAIN}
         parentRefs:
@@ -112,6 +113,21 @@ spec:
             sectionName: https
         rules:
           - backendRefs:
+              - identifier: app
+                port: 9119
+      ws:
+        hostnames:
+          - hermes.${SECRET_DOMAIN}
+        parentRefs:
+          - name: envoy-internal
+            namespace: gateway
+            sectionName: https
+        rules:
+          - matches:
+              - path:
+                  type: Exact
+                  value: /api/ws
+            backendRefs:
               - identifier: app
                 port: 9119
     persistence:
