@@ -5,3 +5,13 @@ resources:
   - ./helmrelease.yaml
   - ./pvc.yaml
   - ./secrets.sops.yaml
+patches:
+  - target:
+      kind: SecurityPolicy
+    patch: |
+      - op: add
+        path: /spec/targetRefs/-
+        value:
+          group: gateway.networking.k8s.io
+          kind: HTTPRoute
+          name: esphome-code-server
