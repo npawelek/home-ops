@@ -12,7 +12,8 @@ name: Renovate
         default: "debug"
         required: false
   schedule:
-    - cron: "0 */12 * * *"  # Every 12 hours
+    - cron: "7 0,1 * * *"  # Second run merges what the first created; .renovaterc.json5 limits PRs to Saturday
+      timezone: America/Chicago
   push:
     branches:
       - main

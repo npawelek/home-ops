@@ -246,8 +246,10 @@ PRs, a verification gate after each merge, and the post-merge actions.
 any 🔴 HIGH PR on its own so that a failure can be traced to a single change.
 
 **Mechanics:**
-- PRs that edit the same file: after each merge, Renovate rebases the remaining PRs. Wait for the
-  rebase and green checks before merging the next one. Non-overlapping hunks merge cleanly on GitHub.
+- PRs that edit the same file: Renovate only updates PRs on Saturdays, so it does not rebase them after a merge.
+  Use `task gh:merge -- <n> <n>`: it merges in order and replays a conflicting PR's own line changes
+  onto `main` at the same version. Do not tick the rebase box; that can pull in a newer version.
+  Non-overlapping hunks merge cleanly on GitHub.
 - A verification gate between merges: the HelmRelease or Kustomization is Ready at the new version
   (`mise x -- flux get hr -n <ns>`), the pods are Ready, and there's a component-specific check
   (e.g. CRD served versions, the operand's version, the queue/replication resuming).
@@ -321,7 +323,7 @@ Output a structured markdown report directly in chat. Do not write it to a file 
 1. Merge #<n> (<component>) — [required/preferred: reason]
    - Gate: [checks that must pass before the next step]
    - Rollback: [revert #<n>; clean / not clean because …]
-2. Merge #<n> … (after the Renovate rebase, if it touches the same file)
+2. Merge #<n> … (`task gh:merge` handles a conflict, if it touches the same file)
 
 **Post-merge**
 1. [action or verification] — [command / what to look for]
