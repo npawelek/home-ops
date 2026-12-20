@@ -7,6 +7,7 @@ resource "authentik_provider_proxy" "hermes" {
   internal_host_ssl_validation = true
   mode                         = "forward_single"
   intercept_header_auth        = true
+  jwt_federation_providers     = [authentik_provider_oauth2.hermes_dashboard.id]
 }
 
 resource "authentik_application" "hermes" {
