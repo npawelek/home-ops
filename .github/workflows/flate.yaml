@@ -28,11 +28,16 @@ jobs:
           echo "FLATE_KUBE_VERSION=$(yq '.kubernetesVersion' talos/topf.yaml)" >> "$GITHUB_ENV"
           echo "FLATE_API_VERSIONS=$(yq -p toml -oy '.env.FLATE_API_VERSIONS' .mise.toml)" >> "$GITHUB_ENV"
 
+      - name: Setup flate version
+        id: flate
+        run: echo "version=$(yq -p toml -oy '.tools["github:home-operations/flate"]' .mise.toml)" >> "$GITHUB_OUTPUT"
+
       # Exports FLATE_BASE, so test and diff below run in changed-only mode
       # against the default branch (no-op when nothing under kubernetes/ changed).
       - name: Setup flate
-        uses: home-operations/flate/action@618e44b5785f81a16f64217f0323f0934d638580 # v0.8.2
+        uses: home-operations/flate/action@4e07f351352d235a335e5a1f0a088eab7ec40997 # v0.8.0
         with:
+          version: ${{ steps.flate.outputs.version }}
           base: "origin/${{ github.event.repository.default_branch }}"
           cache: true
 

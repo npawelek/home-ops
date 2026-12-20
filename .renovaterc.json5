@@ -266,6 +266,11 @@
       updateNotScheduled: true,
     },
     {
+      description: "flate 0.8.1+ changed-only mode fails Kustomizations with dependsOn + wait (home-operations/flate#1814); hold until fixed",
+      matchPackageNames: ["home-operations/flate", "github:home-operations/flate"],
+      allowedVersions: "<0.8.1",
+    },
+    {
       description: "Node runs only npm:renovate; hold to Renovate's engines range (^24.11.0)",
       matchManagers: ["mise"],
       matchPackageNames: ["node"],
