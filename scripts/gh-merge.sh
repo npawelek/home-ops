@@ -10,10 +10,14 @@ trap 'rm -rf "${tmp}"' EXIT
 
 pr_field() { gh pr view "$1" --json "$2" --jq "$3"; }
 
+LATEST_CHECKS='[.statusCheckRollup[]
+  | {k: "\(.workflowName // "")/\(.name // .context)",
+     t: ((.startedAt // "") | if . == "" or startswith("0001") then "~" else . end),
+     c: (if (.conclusion // "") != "" then .conclusion else (.state // "PENDING") end)}]
+  | group_by(.k) | map(max_by(.t).c)'
+
 checks_passed() {
-  # shellcheck disable=SC2016
-  [ "$(pr_field "$1" statusCheckRollup '[.statusCheckRollup[] | (if (.conclusion // "") != "" then .conclusion else (.state // "PENDING") end)]
-    | length > 0 and all(IN("SUCCESS", "SKIPPED", "NEUTRAL"))')" = "true" ]
+  [ "$(pr_field "$1" statusCheckRollup "${LATEST_CHECKS} | length > 0 and all(IN(\"SUCCESS\", \"SKIPPED\", \"NEUTRAL\"))")" = "true" ]
 }
 
 # Blank separators keep edits to neighbouring lines from touching, so only same-line edits conflict

@@ -27,8 +27,11 @@ tasks:
                       statusCheckRollup {
                         contexts(first: 100) {
                           nodes {
-                            ... on CheckRun { conclusion status }
-                            ... on StatusContext { state }
+                            ... on CheckRun {
+                              name conclusion status startedAt
+                              checkSuite { workflowRun { workflow { name } } }
+                            }
+                            ... on StatusContext { context state createdAt }
                           }
                         }
                       }
@@ -40,7 +43,10 @@ tasks:
           }
         }' --jq '
         .data.repository.pullRequests.nodes[] | .commits.nodes[0].commit as $commit
-        | [$commit.statusCheckRollup.contexts.nodes[]? | (.conclusion // .state // "") | ascii_upcase] as $c
+        | ([$commit.statusCheckRollup.contexts.nodes[]?
+            | {k: "\(.checkSuite.workflowRun.workflow.name // "")/\(.name // .context)",
+               t: (.startedAt // .createdAt // "~"), c: ((.conclusion // .state // "") | ascii_upcase)}]
+           | group_by(.k) | map(max_by(.t).c)) as $c
         | (if   ($c | any(IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"))) then "fail"
            elif ($c | length) == 0 then "none"
            elif ($c | any(IN("", "PENDING", "EXPECTED"))) then "pending"
