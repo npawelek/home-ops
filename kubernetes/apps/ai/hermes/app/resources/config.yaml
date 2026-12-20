@@ -2,16 +2,16 @@ model:
   default: claude-opus-5-5
   provider: claude-subscription-directsdk-experimental
 fallback_providers:
-  - provider: custom:ollama-local
-    model: ${OLLAMA_MODEL}
+  - provider: custom:local
+    model: local-chat
 providers:
-  custom:ollama-local:
-    api: http://ollama.network.svc.cluster.local:11434/v1
-    name: ollama-local
-    api_key: ollama
-    default_model: ${OLLAMA_MODEL}
+  custom:local:
+    api: https://inference-gateway.${SECRET_DOMAIN}/v1
+    name: local
+    api_key: $${INFERENCE_GATEWAY_KEY}
+    default_model: local-chat
     models:
-      ${OLLAMA_MODEL}:
+      local-chat:
         context_length: 131072
 mcp_servers:
   open-knowledge:
@@ -51,6 +51,7 @@ plugins:
         extra_usage: notify
         max_concurrent: 6
         claude_code_telemetry: false
+        upstream_url: https://inference-gateway.${SECRET_DOMAIN}/cloud
 skills:
   external_dirs:
     - /opt/hermes/skills
