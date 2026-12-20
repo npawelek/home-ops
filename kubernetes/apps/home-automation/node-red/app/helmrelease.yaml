@@ -29,7 +29,7 @@ spec:
           app:
             image:
               repository: nodered/node-red
-              tag: 5.0.10-minimal@sha256:a708670129c72ea50d48a6f31bee2f7f8fc61bd0502807e68e861db878e3d111
+              tag: 5.0.11-minimal@sha256:dfa8cc0fa8b989577f41102de83d66738c7d707afbd4c464bd0ada3055b8d199
             env:
               TZ: ${TIMEZONE}
               FLOWS: flows.json
