@@ -27,7 +27,7 @@ enter = "mise run check-deps"
 
 [tools]
 "aqua:astral-sh/uv" = "0.13.15"
-"aqua:awscli" = "2.44.1"
+"aqua:awscli" = "2.44.2"
 "aqua:BurntSushi/ripgrep" = "16.0.0"
 "aqua:cilium/cilium-cli" = "0.20.3"
 "aqua:cli/cli" = "2.107.0"
