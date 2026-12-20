@@ -7,4 +7,5 @@ resources:
   - ./helmrelease.yaml
   - ./gateway.yaml
   - ./dnsendpoint.yaml
+  - ./referencegrant.yaml
   - ./servicemonitor.yaml

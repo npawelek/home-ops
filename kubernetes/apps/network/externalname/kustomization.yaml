@@ -11,5 +11,6 @@ resources:
   - ./hdhomerun.yaml
   - ./hyp-samsung55.yaml
   - ./octopi.yaml
+  - ./local-llm.yaml
   - ./ollama.yaml
   - ./lmstudio.yaml

@@ -15,5 +15,6 @@ validate:
     # TODO: LLMKube CRDs are in neither catalog, adding todo to periodically check
     - inference.llmkube.dev/v1alpha1/Model
     - inference.llmkube.dev/v1alpha1/InferenceService
+    - inference.llmkube.dev/v1alpha1/ModelRouter
   skipJSONPath:
     - Secret:/sops

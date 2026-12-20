@@ -1,0 +1,19 @@
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayModel
+metadata:
+  name: local-chat
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: local
+      sectionName: models
+  match:
+    model: local-chat
+  provider: Ollama
+  baseURL: http://local-llm.network.svc.cluster.local/v1
+  policies:
+    transformations:
+      - field: model
+        expression: '"${OLLAMA_MODEL}"'

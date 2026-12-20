@@ -1,0 +1,21 @@
+---
+apiVersion: inference.llmkube.dev/v1alpha1
+kind: ModelRouter
+metadata:
+  name: local
+spec:
+  dataPlane: AgentGateway
+  agentGatewayRef:
+    name: inference-gateway
+    namespace: agentgateway-system
+    routing: Model
+    sectionName: https
+  backends:
+    - name: embed
+      displayName: bge-m3
+      inferenceServiceRef:
+        name: bge-m3
+    - name: rerank
+      displayName: local-rerank
+      inferenceServiceRef:
+        name: qwen3-reranker-0.6b

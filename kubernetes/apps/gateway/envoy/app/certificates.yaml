@@ -14,7 +14,7 @@ spec:
     - "*.${SECRET_DOMAIN}"
   privateKey:
     algorithm: ECDSA
-    size: 256
+    size: 384
 ---
 apiVersion: cert-manager.io/v1
 kind: Certificate
@@ -30,7 +30,7 @@ spec:
     - "auth.${SECRET_DOMAIN}"
   privateKey:
     algorithm: ECDSA
-    size: 256
+    size: 384
 ---
 # RSA certificate for legacy devices
 apiVersion: cert-manager.io/v1

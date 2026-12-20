@@ -27,8 +27,7 @@ spec:
     extraArgs:
       - --crd-source-apiversion=externaldns.k8s.io/v1alpha1
       - --crd-source-kind=DNSEndpoint
-      - --gateway-name=envoy-internal
-      - --gateway-namespace=gateway
+      - --gateway-label-filter=kustomize.toolkit.fluxcd.io/name in (envoy-gateway,agentgateway)
       - --aws-zone-type=public
     triggerLoopOnEvent: true
     policy: sync
