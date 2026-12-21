@@ -42,3 +42,16 @@ resource "authentik_policy_binding" "esphome_mcp_access" {
   user   = authentik_user.esphome_mcp.id
   order  = 1
 }
+
+resource "authentik_user" "esphome_gateway" {
+  username = "esphome-gateway"
+  name     = "ESPHome Gateway"
+  path     = "service-accounts"
+  type     = "service_account"
+}
+
+resource "authentik_policy_binding" "esphome_gateway_access" {
+  target = authentik_application.esphome.uuid
+  user   = authentik_user.esphome_gateway.id
+  order  = 2
+}

@@ -55,3 +55,16 @@ resource "authentik_policy_binding" "open_knowledge_hermes_access" {
   user   = authentik_user.open_knowledge_hermes.id
   order  = 2
 }
+
+resource "authentik_user" "open_knowledge_gateway" {
+  username = "open-knowledge-gateway"
+  name     = "OpenKnowledge Gateway"
+  path     = "service-accounts"
+  type     = "service_account"
+}
+
+resource "authentik_policy_binding" "open_knowledge_gateway_access" {
+  target = authentik_application.open_knowledge.uuid
+  user   = authentik_user.open_knowledge_gateway.id
+  order  = 3
+}
