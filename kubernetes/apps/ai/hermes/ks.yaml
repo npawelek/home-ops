@@ -36,4 +36,4 @@ spec:
       - kind: ConfigMap
         name: cluster-settings
   components:
-    - ../../../../components/authentik-proxy
+    - ../../../../components/authentik-proxy-token
