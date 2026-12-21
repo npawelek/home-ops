@@ -14,3 +14,4 @@ resources:
   - ./local-llm.yaml
   - ./ollama.yaml
   - ./lmstudio.yaml
+  - ./referencegrant.yaml
