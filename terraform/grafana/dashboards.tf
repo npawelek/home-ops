@@ -183,3 +183,9 @@ resource "grafana_dashboard" "dragonfly_health" {
   config_json = file("${path.module}/dashboards/dragonfly.json")
   overwrite   = true
 }
+
+resource "grafana_dashboard" "agentgateway_health" {
+  folder      = grafana_folder.ai.uid
+  config_json = file("${path.module}/dashboards/agentgateway-health.json")
+  overwrite   = true
+}

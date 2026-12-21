@@ -26,6 +26,11 @@ import {
   id = "auth"
 }
 
+import {
+  to = grafana_folder.ai
+  id = "ai"
+}
+
 resource "grafana_folder" "kubernetes" {
   uid   = "kubernetes"
   title = "Kubernetes"
@@ -59,4 +64,9 @@ resource "grafana_folder" "auth" {
 resource "grafana_folder" "database" {
   uid   = "database"
   title = "Database"
+}
+
+resource "grafana_folder" "ai" {
+  uid   = "ai"
+  title = "AI"
 }
