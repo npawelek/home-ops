@@ -25,5 +25,7 @@ spec:
                   topologyKey: kubernetes.io/hostname
     config:
       envoyGateway:
+        extensionApis:
+          enableLua: true
         gateway:
           controllerName: gateway.envoyproxy.io/gatewayclass-controller
