@@ -50,6 +50,9 @@ spec:
               OPENAI_API_BASE_URL: https://inference-gateway.${SECRET_DOMAIN}/v1
               OPENAI_API_CONFIGS: '{"0":{"enable":true,"model_ids":["local-chat"]}}'
               DEFAULT_MODELS: local-chat
+              SYSTEM_MODEL_PARAMS: '{"reasoning_effort":"none"}'
+              ENABLE_FOLLOW_UP_GENERATION: "false"
+              ENABLE_TAGS_GENERATION: "false"
               RAG_EMBEDDING_ENGINE: openai
               RAG_EMBEDDING_MODEL: bge-m3
               RAG_EMBEDDING_BATCH_SIZE: "16"
