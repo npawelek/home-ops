@@ -1,0 +1,25 @@
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: ${APP}
+spec:
+  mcp:
+    targets:
+      - name: open-knowledge
+        static:
+          host: ok.${SECRET_DOMAIN}
+          port: 443
+          path: /mcp
+          protocol: StreamableHTTP
+          policies:
+            tls:
+              sni: ok.${SECRET_DOMAIN}
+            auth:
+              secretRef:
+                name: ${APP}-secret
+                key: basic
+              location:
+                header:
+                  name: Authorization
+                  prefix: "Basic "

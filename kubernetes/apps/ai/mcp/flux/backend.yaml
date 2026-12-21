@@ -1,0 +1,14 @@
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: ${APP}
+spec:
+  mcp:
+    targets:
+      - name: flux
+        static:
+          backendRef:
+            name: ${APP}
+          port: 9090
+          protocol: StreamableHTTP

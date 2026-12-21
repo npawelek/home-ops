@@ -1,0 +1,26 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: ${APP}
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: flux-operator-mcp
+  interval: 1h
+  values:
+    fullnameOverride: ${APP}
+    readonly: true
+    rbac:
+      create: false
+    networkPolicy:
+      create: true
+      ingress:
+        namespaces:
+          - agentgateway-system
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 512Mi

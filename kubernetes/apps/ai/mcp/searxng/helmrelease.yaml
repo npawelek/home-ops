@@ -1,0 +1,73 @@
+# yamllint disable-line rule:line-length
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: ${APP}
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: flux-system
+  interval: 1h
+  values:
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      ${APP}:
+        containers:
+          app:
+            image:
+              repository: docker.io/isokoliuk/mcp-searxng
+              # renovate: datasource=docker depName=docker.io/isokoliuk/mcp-searxng
+              tag: 2.14.0@sha256:46d135a88fde394d39beb562b944435551d4fa288b41ab164c57ce22e5cbe4ce
+            env:
+              TZ: ${TIMEZONE}
+              MCP_HTTP_HOST: 0.0.0.0
+              MCP_HTTP_PORT: &port 3000
+              MCP_HTTP_TRUST_PROXY: "1"
+              SEARXNG_URL: http://searxng.network.svc.cluster.local:8080
+              URL_READER_HTTP_PROXY: ${HTTP_PROXY}
+              URL_READER_HTTPS_PROXY: ${HTTPS_PROXY}
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: *port
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *probes
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                memory: 256Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+    service:
+      app:
+        controller: ${APP}
+        ports:
+          http:
+            port: *port
+            appProtocol: agentgateway.dev/mcp
+    persistence:
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
