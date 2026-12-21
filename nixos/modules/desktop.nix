@@ -1,4 +1,4 @@
-{ inputs, pkgs, ... }:
+{ config, inputs, pkgs, ... }:
 {
   services.desktopManager.plasma6.enable = true;
   # Plasma 6 leaves KCalc out of the default set.
@@ -14,6 +14,16 @@
     enable = true;
     powerOnBoot = true;
   };
+  # powerOnBoot only applies when bluetoothd starts. After suspend the adapter often comes
+  # back soft-blocked or powered off, which leaves the Bluetooth keyboard and mouse dead at
+  # the lock screen. Unblock and power it on after every resume, retrying while it re-enumerates.
+  powerManagement.resumeCommands = ''
+    ${pkgs.util-linux}/bin/rfkill unblock bluetooth
+    for _ in $(seq 1 15); do
+      ${config.hardware.bluetooth.package}/bin/bluetoothctl power on && break
+      sleep 1
+    done
+  '';
 
   security.rtkit.enable = true;
   services.pipewire = {
