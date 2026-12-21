@@ -37,7 +37,14 @@ spec:
               OAUTH_MERGE_ACCOUNTS_BY_EMAIL: "true"
               OAUTH_AUTO_REDIRECT: "true"
               ENABLE_PERSISTENT_CONFIG: "false"
-              DEFAULT_MODEL_METADATA: '{"capabilities":{"web_search":true},"defaultFeatureIds":["web_search"]}'
+              DEFAULT_MODEL_METADATA: >-
+                {"capabilities":{"web_search":true},"defaultFeatureIds":["web_search"],
+                "builtinTools":{"time":true,"web_search":true,"files":true,
+                "user_input":true,"memory":false,"knowledge":false,"chats":true,"users":false,
+                "subagents":false,"notes":false,"canvas":false,"artifacts":false,"channels":false,
+                "skills":false,"tools":false,"models":false,"todos":false,"automations":false,
+                "tasks":false,"calendar":false,"visualizations":false,"image_generation":false,
+                "video_generation":false,"code_interpreter":false}}
               RETRIEVAL_TOP_K: "3"
               RERANKING_TOP_K: "3"
               CHUNK_SIZE: "1000"
