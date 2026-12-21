@@ -13,8 +13,7 @@ spec:
       namespace: longhorn-system
     - name: envoy-gateway
       namespace: gateway
-    - name: network-externalname
-      namespace: network
+    - name: inference-gateway
   path: ./kubernetes/apps/ai/open-webui/app
   prune: true
   sourceRef:

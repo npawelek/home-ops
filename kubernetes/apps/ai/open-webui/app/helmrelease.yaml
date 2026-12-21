@@ -25,7 +25,6 @@ spec:
               tag: v0.14.1@sha256:a26ae0907221c1ad18662a25c4430116c65d53063d43586f9bffbb3e8e528523
             env:
               TZ: ${TIMEZONE}
-              OLLAMA_BASE_URL: http://ollama.network.svc.cluster.local:11434
               WEBUI_URL: https://{{.Release.Name}}.${SECRET_DOMAIN}
               ENABLE_VERSION_UPDATE_CHECK: "false"
               OAUTH_PROVIDER_NAME: authentik
@@ -46,7 +45,23 @@ spec:
               WEB_SEARCH_ENGINE: searxng
               SEARXNG_QUERY_URL: http://searxng.network.svc.cluster.local:8080/search?q=<query>
               ENABLE_COMMUNITY_SHARING: "false"
-              ENABLE_OPENAI_API: "false"
+              ENABLE_OLLAMA_API: "false"
+              ENABLE_OPENAI_API: "true"
+              OPENAI_API_BASE_URL: https://inference-gateway.${SECRET_DOMAIN}/v1
+              OPENAI_API_CONFIGS: '{"0":{"enable":true,"model_ids":["local-chat"]}}'
+              DEFAULT_MODELS: local-chat
+              RAG_EMBEDDING_ENGINE: openai
+              RAG_EMBEDDING_MODEL: bge-m3
+              RAG_EMBEDDING_BATCH_SIZE: "16"
+              ENABLE_RAG_HYBRID_SEARCH: "true"
+              RAG_RERANKING_ENGINE: external
+              RAG_RERANKING_MODEL: local-rerank
+              RAG_EXTERNAL_RERANKER_URL: https://inference-gateway.${SECRET_DOMAIN}/v1/rerank
+              RAG_EXTERNAL_RERANKER_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: open-webui-secret
+                    key: OPENAI_API_KEY
               HTTP_PROXY: ${HTTP_PROXY}
               HTTPS_PROXY: ${HTTPS_PROXY}
               NO_PROXY: ${NO_PROXY}
