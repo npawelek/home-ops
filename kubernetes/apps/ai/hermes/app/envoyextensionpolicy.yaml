@@ -1,0 +1,24 @@
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyExtensionPolicy
+metadata:
+  name: hermes-client-key
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: hermes
+  lua:
+    - type: Inline
+      inline: |
+        function envoy_on_request(handle)
+          local headers = handle:headers()
+          local key = headers:get("x-hermes-client-key")
+          if key == nil then
+            return
+          end
+          headers:remove("x-hermes-client-key")
+          if headers:get("authorization") == nil then
+            headers:add("authorization", key)
+          end
+        end

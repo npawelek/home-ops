@@ -34,6 +34,9 @@ spec:
               memory: 1Gi
       envoyService:
         externalTrafficPolicy: Local
+  filterOrder:
+    - name: envoy.filters.http.lua
+      before: envoy.filters.http.ext_authz
   shutdown:
     drainTimeout: 180s
   telemetry:
