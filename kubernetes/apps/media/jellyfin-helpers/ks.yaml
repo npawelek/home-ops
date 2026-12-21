@@ -12,6 +12,8 @@ spec:
     - name: nfs-pvc-media
     - name: longhorn
       namespace: longhorn-system
+    - name: inference-gateway
+      namespace: ai
   path: ./kubernetes/apps/media/jellyfin-helpers/app
   prune: true
   sourceRef:

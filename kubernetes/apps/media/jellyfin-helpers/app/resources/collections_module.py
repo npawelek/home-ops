@@ -95,8 +95,9 @@ def matched(values, wanted):
 
 class Model:
   def __init__(self, enabled, store):
-    self.url = os.environ.get("OLLAMA_URL", "http://ollama.network.svc.cluster.local:11434").rstrip("/")
-    self.name = os.environ["OLLAMA_MODEL"]
+    self.http = Http(os.environ["INFERENCE_GATEWAY_URL"], {"Authorization": f'Bearer {os.environ["INFERENCE_GATEWAY_KEY"]}'})
+    self.name = os.environ["INFERENCE_MODEL"]
+    self.cache_name = os.environ["INFERENCE_CACHE_MODEL"]
     self.enabled = enabled
     self.store = store
     self.calls = self.hits = self.failures = 0
@@ -104,12 +105,12 @@ class Model:
     self.status = "disabled (--no-model)"
     if enabled:
       try:
-        names = [m["name"] for m in Http(self.url, {}).get("/api/tags").get("models", [])]
+        names = [m["id"] for m in self.http.get("/v1/models").get("data", [])]
         if self.name in names:
           self.status = f"{self.name} available"
         else:
           self.enabled = False
-          self.status = f"{self.name} not found on Ollama (has: {', '.join(names) or 'none'})"
+          self.status = f"{self.name} not found on the inference gateway (has: {', '.join(names) or 'none'})"
       except Exception as e:
         self.enabled = False
         self.status = f"unreachable: {e}"
@@ -125,7 +126,7 @@ class Model:
     system = SYSTEM_PROMPT
     if self.examples.get(cat):
       system += "\n\nThe library owner has already answered this question for these movies. Judge other movies the same way:\n" + "\n".join(self.examples[cat])
-    key = f"{cat}:{hashlib.sha256((self.name + system + prompt).encode()).hexdigest()[:16]}"
+    key = f"{cat}:{hashlib.sha256((self.cache_name + system + prompt).encode()).hexdigest()[:16]}"
     cached = self.store.cache_get(key)
     if cached is not None:
       self.hits += 1
@@ -133,16 +134,16 @@ class Model:
     if not self.enabled:
       return None
     body = {
-      "model": self.name, "stream": False, "think": False,
-      "options": {"temperature": 0, "num_predict": 5},
+      "model": self.name, "stream": False, "reasoning_effort": "none",
+      "temperature": 0, "max_tokens": 5,
       "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
     }
     self.calls += 1
     try:
-      res = Http(self.url, {}).request("POST", "/api/chat", body=body, timeout=120)
-      word = re.sub(r"[^a-z]", "", (res["message"]["content"] or "").strip().split()[0].lower())
+      content = self.http.request("POST", "/v1/chat/completions", body=body, timeout=120)["choices"][0]["message"]["content"] or ""
+      word = re.sub(r"[^a-z]", "", (content.strip().split() or [""])[0].lower())
       if word not in ("yes", "no"):
-        raise ValueError(f"unexpected answer {res['message']['content']!r}")
+        raise ValueError(f"unexpected answer {content!r}")
       answer = word == "yes"
     except Exception as e:
       self.failures += 1
