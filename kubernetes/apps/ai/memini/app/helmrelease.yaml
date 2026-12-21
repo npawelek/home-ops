@@ -33,13 +33,23 @@ spec:
                     name: memini-secret
                     key: MEMINI_API_KEY
               MEMINI_API_KEYS_FILE: /etc/memini/api-keys.yaml
-              MEMINI_EMBED_BASE_URL: http://bge-m3.ai.svc.cluster.local:8080/v1
+              MEMINI_EMBED_BASE_URL: https://inference-gateway.${SECRET_DOMAIN}/v1
+              MEMINI_EMBED_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: memini-secret
+                    key: INFERENCE_GATEWAY_KEY
               MEMINI_EMBED_MODEL: bge-m3
               MEMINI_EMBED_DIMS: "1024"
               MEMINI_REEMBED_ON_MODEL_CHANGE: "true"
               MEMINI_RECALL_EMBED_TIMEOUT: 5s
-              MEMINI_RERANK: http://qwen3-reranker-0-6b.ai.svc.cluster.local:8080/v1
-              MEMINI_RERANK_MODEL: qwen3-reranker-0.6b
+              MEMINI_RERANK: https://inference-gateway.${SECRET_DOMAIN}/v1
+              MEMINI_RERANK_MODEL: local-rerank
+              MEMINI_RERANK_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: memini-secret
+                    key: INFERENCE_GATEWAY_KEY
               MEMINI_RERANK_POOL: "20"
               MEMINI_RERANK_MAX_BATCH_CHARS: "60000"
               MEMINI_DEMOTE_AFTER: 1440h

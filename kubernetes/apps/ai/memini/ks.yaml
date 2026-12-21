@@ -11,7 +11,7 @@ spec:
   dependsOn:
     - name: database-postgres-databases
       namespace: database
-    - name: llmkube-models
+    - name: inference-gateway
     - name: envoy-gateway
       namespace: gateway
   path: ./kubernetes/apps/ai/memini/app
