@@ -12,6 +12,8 @@ spec:
   interval: 1h
   values:
     deployment:
+      annotations:
+        reloader.stakater.com/auto: "true"
       replicas: 2
       pod:
         affinity:
