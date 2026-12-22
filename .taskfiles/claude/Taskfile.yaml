@@ -1,0 +1,48 @@
+---
+version: '3'
+
+vars:
+  SETTINGS: '{{.HOME}}/.claude/settings.json'
+  STASH: '{{.HOME}}/.claude/inference-gateway.json'
+
+tasks:
+
+  gateway-status:
+    desc: Show whether laptop Claude Code goes through the inference gateway
+    silent: true
+    cmd: |
+      if jq -e '.env.ANTHROPIC_BASE_URL' '{{.SETTINGS}}' >/dev/null; then
+        echo "on: $(jq -r '.env.ANTHROPIC_BASE_URL' '{{.SETTINGS}}')"
+      else
+        echo "off"
+      fi
+    preconditions:
+      - which jq
+      - test -f '{{.SETTINGS}}'
+
+  gateway-off:
+    desc: Send laptop Claude Code straight to Anthropic (restart Claude Code after)
+    silent: true
+    cmd: |
+      jq '{base_url: .env.ANTHROPIC_BASE_URL, helper: .customHeadersHelper}' '{{.SETTINGS}}' > '{{.STASH}}'
+      tmp=$(mktemp)
+      jq 'del(.env.ANTHROPIC_BASE_URL, .customHeadersHelper)' '{{.SETTINGS}}' > "$tmp" && mv "$tmp" '{{.SETTINGS}}'
+      echo "off; restart Claude Code"
+    preconditions:
+      - which jq
+      - sh: jq -e '.env.ANTHROPIC_BASE_URL and .customHeadersHelper' '{{.SETTINGS}}' >/dev/null
+        msg: gateway already off (or settings incomplete)
+
+  gateway-on:
+    desc: Send laptop Claude Code through the inference gateway (restart Claude Code after)
+    silent: true
+    cmd: |
+      tmp=$(mktemp)
+      jq --slurpfile s '{{.STASH}}' \
+        '.env.ANTHROPIC_BASE_URL = $s[0].base_url | .customHeadersHelper = $s[0].helper' \
+        '{{.SETTINGS}}' > "$tmp" && mv "$tmp" '{{.SETTINGS}}'
+      echo "on: $(jq -r '.env.ANTHROPIC_BASE_URL' '{{.SETTINGS}}'); restart Claude Code"
+    preconditions:
+      - which jq
+      - sh: jq -e '.base_url and .helper' '{{.STASH}}' >/dev/null
+        msg: no saved gateway settings in {{.STASH}}; run gateway-off first
