@@ -16,4 +16,4 @@ spec:
   policies:
     transformations:
       - field: model
-        expression: '"${OLLAMA_MODEL}"'
+        expression: '"mlx-community/Qwen4-35B-A3B-4bit"'
