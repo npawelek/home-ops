@@ -78,6 +78,11 @@ install_plugins() {
     || echo "warning: memini-hermes install failed" >&2
 }
 
+install_extras() {
+  su - hermes -w "${PROXY_ENV}" -c "HERMES_HOME=${DATA_DIR} /opt/hermes/.venv/bin/python -c 'from pm.extras import ensure_import; ensure_import(\"firecrawl\")' </dev/null" \
+    || echo "warning: firecrawl extra install failed" >&2
+}
+
 # NousResearch/hermes-agent#104860: shadow the bundled Buzz adapter, rebuilt from the image every boot
 patch_buzz_threads() {
   rm -rf "${DATA_DIR}/plugins/platforms"
@@ -110,6 +115,7 @@ main() {
   install_env
   sync_skills || echo "warning: skills sync failed; keeping the previous checkout" >&2
   install_plugins
+  install_extras
   patch_buzz_threads
 }
 

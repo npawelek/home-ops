@@ -11,6 +11,7 @@ resources:
   - namespace.yaml
   - hermes/ks.yaml
   - camofox/ks.yaml
+  - firecrawl/ks.yaml
   - inference-gateway/ks.yaml
   - llmkube-models/ks.yaml
   - mcp/ks.yaml
