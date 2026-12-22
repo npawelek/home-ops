@@ -5,6 +5,5 @@ resources:
   - ./model-cloud.yaml
   - ./modelrouter.yaml
   - ./model-local.yaml
-  - ./ollama-local.yaml
   - ./policy-local.yaml
   - ./secret.sops.yaml

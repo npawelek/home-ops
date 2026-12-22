@@ -11,7 +11,7 @@ spec:
       sectionName: models
   match:
     model: local-chat
-  provider: Ollama
+  provider: OpenAI
   baseURL: http://local-llm.network.svc.cluster.local/v1
   policies:
     transformations:
