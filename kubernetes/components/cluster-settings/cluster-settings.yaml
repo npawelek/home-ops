@@ -4,4 +4,4 @@ kind: ConfigMap
 metadata:
   name: cluster-settings
 data:
-  OLLAMA_MODEL: nemotron-3.5-lightning:30b-a3b-nvfp4
+  PRIMARY_SELF_HOSTED_MODEL: mlx-community/Qwen4-35B-A3B-4bit

@@ -12,5 +12,4 @@ resources:
   - ./hyp-samsung55.yaml
   - ./octopi.yaml
   - ./local-llm.yaml
-  - ./lmstudio.yaml
   - ./referencegrant.yaml

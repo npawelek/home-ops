@@ -19,7 +19,7 @@ metadata:
 addressType: IPv4
 endpoints:
   - addresses:
-      - ${OLLAMA_ADDR}
+      - ${STUDIO_ADDR}
 ports:
   - name: http
     port: 11434
