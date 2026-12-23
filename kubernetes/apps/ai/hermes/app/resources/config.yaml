@@ -133,7 +133,7 @@ approvals:
 web:
   search_backend: searxng
   extract_backend: firecrawl
-  extract_char_limit: 40000
+  extract_char_limit: 60000
   keyless_fallback: false
   keyless_rescue: false
 kanban:
