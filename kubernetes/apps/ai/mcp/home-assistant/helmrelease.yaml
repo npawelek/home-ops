@@ -44,6 +44,8 @@ spec:
                     key: token
               MCP_PORT: "8086"
               MCP_HEALTHZ: "true"
+              ENABLE_MANDATORY_BPS: "true"
+              ENABLE_STRICT_MANDATORY_BPS: "true"
               HA_MCP_DISABLE_SETTINGS_UI: "true"
               HA_MCP_DISABLE_UPDATE_CHECK: "true"
             probes:
