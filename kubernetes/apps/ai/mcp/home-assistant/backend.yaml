@@ -1,0 +1,19 @@
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: ${APP}
+spec:
+  mcp:
+    targets:
+      - name: home-assistant
+        static:
+          host: hass-app.home-automation.svc.cluster.local
+          port: 8123
+          path: /api/webhook/${HASS_MCP_WEBHOOK_ID}
+          protocol: StreamableHTTP
+          policies:
+            auth:
+              secretRef:
+                name: ${APP}-secret
+                key: token
