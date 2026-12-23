@@ -14,15 +14,39 @@ providers:
       local-chat:
         context_length: 131072
 mcp_servers:
-  open-knowledge:
-    url: https://ok.${SECRET_DOMAIN}/mcp
+  esphome:
+    url: https://inference-gateway.${SECRET_DOMAIN}/mcp/esphome-write
     headers:
-      Authorization: Basic $${OPEN_KNOWLEDGE_MCP_BASIC}
+      Authorization: Bearer $${INFERENCE_GATEWAY_KEY}
+  flux:
+    url: https://inference-gateway.${SECRET_DOMAIN}/mcp/flux
+    headers:
+      Authorization: Bearer $${INFERENCE_GATEWAY_KEY}
+  grafana:
+    url: https://inference-gateway.${SECRET_DOMAIN}/mcp/grafana
+    headers:
+      Authorization: Bearer $${INFERENCE_GATEWAY_KEY}
+  home-assistant:
+    url: https://inference-gateway.${SECRET_DOMAIN}/mcp/home-assistant-write
+    headers:
+      Authorization: Bearer $${INFERENCE_GATEWAY_KEY}
+  open-knowledge:
+    url: https://inference-gateway.${SECRET_DOMAIN}/mcp/open-knowledge
+    headers:
+      Authorization: Bearer $${INFERENCE_GATEWAY_KEY}
     tools:
       exclude:
         - import
         - install
         - share_link
+  unifi:
+    url: https://inference-gateway.${SECRET_DOMAIN}/mcp/unifi
+    headers:
+      Authorization: Bearer $${INFERENCE_GATEWAY_KEY}
+    tools:
+      include:
+        - unifi_get_*
+        - unifi_list_*
 platform_toolsets:
   buzz:
     - camofox

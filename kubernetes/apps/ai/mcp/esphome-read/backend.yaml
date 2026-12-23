@@ -1,0 +1,45 @@
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: ${APP}
+spec:
+  policies:
+    mcp:
+      authorization:
+        action: Allow
+        policy:
+          matchExpressions:
+            - >-
+              mcp.tool.name in [
+              "get_automation_docs",
+              "get_available_automations",
+              "get_component",
+              "get_config_components",
+              "get_logs",
+              "list_automations",
+              "list_devices",
+              "search_boards",
+              "search_components"
+              ]
+  mcp:
+    targets:
+      - name: esphome
+        static:
+          host: esphome.${SECRET_DOMAIN}
+          port: 443
+          path: /api/mcp
+          protocol: StreamableHTTP
+          policies:
+            http:
+              requestTimeout: 2m
+            tls:
+              sni: esphome.${SECRET_DOMAIN}
+            auth:
+              secretRef:
+                name: ${APP}-write-secret
+                key: basic
+              location:
+                header:
+                  name: Authorization
+                  prefix: "Basic "

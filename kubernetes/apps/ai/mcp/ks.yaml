@@ -60,7 +60,42 @@ spec:
   postBuild:
     substitute:
       APP: *app
-      MCP_CLIENTS: "'claude-code'"
+      MCP_CLIENTS: "'claude-code', 'hermes'"
+    substituteFrom:
+      - kind: Secret
+        name: cluster-secrets
+      - kind: ConfigMap
+        name: cluster-settings
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app mcp-esphome
+spec:
+  targetNamespace: ai
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+  dependsOn:
+    - name: agentgateway
+      namespace: agentgateway-system
+    - name: mcp-esphome-write
+  path: ./kubernetes/apps/ai/mcp/esphome-read
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m
+  components:
+    - ../../../../components/mcp-route
+  postBuild:
+    substitute:
+      APP: *app
+      MCP_CLIENTS: "'hermes'"
     substituteFrom:
       - kind: Secret
         name: cluster-secrets
@@ -94,7 +129,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
-      MCP_CLIENTS: "'claude-code'"
+      MCP_CLIENTS: "'claude-code', 'hermes'"
     substituteFrom:
       - kind: Secret
         name: cluster-secrets
@@ -128,7 +163,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
-      MCP_CLIENTS: "'claude-code'"
+      MCP_CLIENTS: "'claude-code', 'hermes'"
     substituteFrom:
       - kind: Secret
         name: cluster-secrets
@@ -162,7 +197,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
-      MCP_CLIENTS: "'claude-code'"
+      MCP_CLIENTS: "'claude-code', 'hermes'"
     substituteFrom:
       - kind: Secret
         name: cluster-secrets
@@ -196,7 +231,7 @@ spec:
   postBuild:
     substitute:
       APP: *app
-      MCP_CLIENTS: "'claude-code'"
+      MCP_CLIENTS: "'claude-code', 'hermes'"
     substituteFrom:
       - kind: Secret
         name: cluster-secrets
@@ -232,7 +267,42 @@ spec:
   postBuild:
     substitute:
       APP: *app
-      MCP_CLIENTS: "'claude-code'"
+      MCP_CLIENTS: "'claude-code', 'hermes'"
+    substituteFrom:
+      - kind: Secret
+        name: cluster-secrets
+      - kind: ConfigMap
+        name: cluster-settings
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app mcp-home-assistant
+spec:
+  targetNamespace: ai
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+  dependsOn:
+    - name: agentgateway
+      namespace: agentgateway-system
+    - name: mcp-home-assistant-write
+  path: ./kubernetes/apps/ai/mcp/home-assistant-read
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m
+  components:
+    - ../../../../components/mcp-route
+  postBuild:
+    substitute:
+      APP: *app
+      MCP_CLIENTS: "'hermes'"
     substituteFrom:
       - kind: Secret
         name: cluster-secrets
