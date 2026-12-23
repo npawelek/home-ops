@@ -271,6 +271,12 @@
       allowedVersions: "<0.8.1",
     },
     {
+      description: "firecrawl 2.11.865+ rejects maxAge/storeInCache that firecrawl-py 4.53.2 (Hermes pin) always sends; hold until Hermes bumps the SDK (NousResearch/hermes-agent#162509, firecrawl/firecrawl#6134)",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/firecrawl/firecrawl"],
+      allowedVersions: "<=2.11.864",
+    },
+    {
       description: "Node runs only npm:renovate; hold to Renovate's engines range (^24.11.0)",
       matchManagers: ["mise"],
       matchPackageNames: ["node"],

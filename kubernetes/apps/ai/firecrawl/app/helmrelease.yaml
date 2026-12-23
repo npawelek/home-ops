@@ -31,7 +31,7 @@ spec:
             image:
               repository: ghcr.io/firecrawl/firecrawl
               # renovate: datasource=docker depName=ghcr.io/firecrawl/firecrawl
-              tag: 2.11.904@sha256:f21d294117f0bff03efd84dfb1d850e3939aea03e33c753a7d13f4d8d10383a3
+              tag: 2.11.864@sha256:cd8aeba77b0dcd4ef844738bab7a09d21c414173e99eb99d3ac114d2710b5f77
             command: ["node", "dist/src/harness.js", "--start-docker"]
             env:
               TZ: ${TIMEZONE}
@@ -93,7 +93,7 @@ spec:
             image:
               repository: ghcr.io/firecrawl/playwright-service
               # renovate: datasource=docker depName=ghcr.io/firecrawl/playwright-service
-              tag: latest@sha256:227ce3d8059173925a5a0697c63a1e947662cca934a609151651f578774edd5d
+              tag: sha-8b950c45c8ca@sha256:227ce3d8059173925a5a0697c63a1e947662cca934a609151651f578774edd5d
             command: ["node", "dist/api.js"]
             env:
               TZ: ${TIMEZONE}
@@ -192,7 +192,7 @@ spec:
             image:
               repository: ghcr.io/firecrawl/nuq-postgres
               # renovate: datasource=docker depName=ghcr.io/firecrawl/nuq-postgres
-              tag: latest@sha256:ee267d9b736b15939c8306029d138ec98b38896bcdfb62f7aaa54f5118b61426
+              tag: sha-a7a63b4bfabf@sha256:d719b36160eac2fcbe16dc7e7360ddb9c82c40ea5da183d07bf4a755c6a0b2ae
             env:
               TZ: ${TIMEZONE}
               POSTGRES_USER: *pguser
