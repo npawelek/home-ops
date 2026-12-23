@@ -25,6 +25,7 @@ includes:
   cnpg: .taskfiles/cnpg
   gh: .taskfiles/gh
   ipxe: .taskfiles/ipxe
+  kept: .taskfiles/kept
   longhorn: .taskfiles/longhorn
   media: .taskfiles/media
   nixos: .taskfiles/nixos

@@ -1,0 +1,27 @@
+---
+version: '3'
+
+tasks:
+
+  drill:
+    desc: Run Kept's restore drill into the kept_drill scratch database, then reset it empty
+    silent: true
+    cmds:
+      - kubectl -n database wait database/kept-drill --for=jsonpath='{.status.applied}'=true --timeout=5m
+      - defer: {task: drill-reset}
+      - >-
+        kubectl -n kept exec deploy/kept -c kept -- sh -c
+        'kept admin backup drill --all-files --into "${KEPT_OWNER_DATABASE_URL%/kept}/kept_drill"'
+    preconditions:
+      - test -f {{.KUBECONFIG}}
+      - which kubectl
+      - which flux
+
+  drill-reset:
+    internal: true
+    silent: true
+    cmds:
+      - echo "==> Resetting kept_drill (CNPG drops it, Flux recreates it empty)..."
+      - kubectl -n database delete database kept-drill --wait --timeout=5m
+      - flux -n database reconcile kustomization database-postgres-databases
+      - kubectl -n database wait database/kept-drill --for=jsonpath='{.status.applied}'=true --timeout=5m
