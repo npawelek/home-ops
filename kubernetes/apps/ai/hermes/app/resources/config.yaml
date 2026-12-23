@@ -16,6 +16,7 @@ providers:
 mcp_servers:
   esphome:
     url: https://inference-gateway.${SECRET_DOMAIN}/mcp/esphome-write
+    trust: untrusted
     headers:
       Authorization: Bearer $${INFERENCE_GATEWAY_KEY}
   flux:
@@ -28,6 +29,7 @@ mcp_servers:
       Authorization: Bearer $${INFERENCE_GATEWAY_KEY}
   home-assistant:
     url: https://inference-gateway.${SECRET_DOMAIN}/mcp/home-assistant-write
+    trust: untrusted
     headers:
       Authorization: Bearer $${INFERENCE_GATEWAY_KEY}
   open-knowledge:
