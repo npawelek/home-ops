@@ -27,6 +27,7 @@ spec:
               TZ: ${TIMEZONE}
               HOME: /tmp
               PM2_HOME: /tmp/.pm2
+              SWC_NATIVE_BINDING_CACHE: /var/tmp/swc
               CRON_SCHEDULE: "0 */6 * * *"
               RUN_AT_STARTUP: "true"
               DAYS: "3"
