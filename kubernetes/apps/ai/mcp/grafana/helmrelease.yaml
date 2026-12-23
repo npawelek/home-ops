@@ -37,6 +37,7 @@ spec:
               - --healthz-address=:8080
               - --allowed-hosts=${APP}.ai.svc.cluster.local,${APP}.ai.svc.cluster.local:8000
               - --disable-write
+              - --disable-api
               - --disable-incident
               - --disable-alerting
               - --disable-oncall
