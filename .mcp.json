@@ -6,12 +6,21 @@
       "args": [
         "x",
         "--",
-        "sh",
-        "-c",
-        "exec mcp-remote \"https://esphome.${SECRET_DOMAIN}/api/mcp\" --header \"Authorization: Basic $(printf '%s' \"esphome-mcp:${ESPHOME_MCP_TOKEN}\" | base64)\""
+        "scripts/mcp-gateway.sh",
+        "esphome-write"
       ]
     },
     "flux-operator-mcp": {
+      "type": "stdio",
+      "command": "mise",
+      "args": [
+        "x",
+        "--",
+        "scripts/mcp-gateway.sh",
+        "flux"
+      ]
+    },
+    "flux-operator-mcp-local": {
       "type": "stdio",
       "command": "mise",
       "args": [
@@ -44,15 +53,24 @@
         "ha-mcp"
       ]
     },
+    "memini": {
+      "type": "stdio",
+      "command": "mise",
+      "args": [
+        "x",
+        "--",
+        "scripts/mcp-gateway.sh",
+        "memini"
+      ]
+    },
     "open-knowledge": {
       "type": "stdio",
       "command": "mise",
       "args": [
         "x",
         "--",
-        "sh",
-        "-c",
-        "exec mcp-remote \"https://ok.${SECRET_DOMAIN}/mcp\" --header \"Authorization: Basic $(printf '%s' \"open-knowledge-mcp:${OPEN_KNOWLEDGE_MCP_TOKEN}\" | base64)\""
+        "scripts/mcp-gateway.sh",
+        "open-knowledge"
       ]
     },
     "trek": {
