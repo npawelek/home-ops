@@ -2,40 +2,6 @@
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: &app mcp-searxng
-spec:
-  targetNamespace: ai
-  commonMetadata:
-    labels:
-      app.kubernetes.io/name: *app
-  dependsOn:
-    - name: agentgateway
-      namespace: agentgateway-system
-  path: ./kubernetes/apps/ai/mcp/searxng
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
-  wait: true
-  interval: 30m
-  retryInterval: 1m
-  timeout: 5m
-  components:
-    - ../../../../components/mcp-route
-  postBuild:
-    substitute:
-      APP: *app
-      MCP_CLIENTS: "'claude-code'"
-    substituteFrom:
-      - kind: Secret
-        name: cluster-secrets
-      - kind: ConfigMap
-        name: cluster-settings
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
   name: &app mcp-memini
 spec:
   targetNamespace: ai
@@ -249,6 +215,8 @@ spec:
   dependsOn:
     - name: agentgateway
       namespace: agentgateway-system
+    - name: longhorn
+      namespace: longhorn-system
   path: ./kubernetes/apps/ai/mcp/home-assistant
   prune: true
   sourceRef:
