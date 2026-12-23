@@ -12,7 +12,7 @@ name: Renovate
         default: "debug"
         required: false
   schedule:
-    - cron: "7 0,1 * * *"  # Second run merges what the first created; .renovaterc.json5 limits PRs to Saturday
+    - cron: "7 0 * * *"  # .renovaterc.json5 limits PRs to Saturday
       timezone: America/Chicago
   push:
     branches:
@@ -20,6 +20,14 @@ name: Renovate
     paths:
       - .github/workflows/renovate.yaml
       - .renovaterc.json5
+  # Merges automerge PRs once their checks pass
+  workflow_run:
+    workflows: ["Flate"]
+    types: [completed]
+    branches:  # keep in sync with the automergeType "pr" rules in .renovaterc.json5
+      - renovate/ghcr.io-npawelek-*
+      - renovate/ghcr.io-iptv-org-epg-*
+      - renovate/npm-renovate-*
   # Self-hosted Renovate gets no webhooks; run when a human ticks a checkbox
   pull_request:
     types: [edited]
@@ -41,6 +49,9 @@ jobs:
       github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'push' ||
+      (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository) ||
       (github.event.sender.type != 'Bot' && (
         (github.event_name == 'pull_request' &&
           github.event.pull_request.head.repo.full_name == github.repository &&

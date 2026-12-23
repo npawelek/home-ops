@@ -80,7 +80,7 @@ This repository uses self-hosted Renovate via GitHub Actions instead of the Mend
 
 ## How It Works
 
-- The workflow runs daily at 12:07 and 1:07 am Chicago time (`.github/workflows/renovate.yaml`); GitHub often starts scheduled runs hours late
+- The workflow runs daily at 12:07 am Chicago time (`.github/workflows/renovate.yaml`); GitHub often starts scheduled runs hours late. It also runs when Flate passes on an automerge PR's branch (listed under `workflow_run`), which merges it the same day
 - `schedule` and `updateNotScheduled` in `.renovaterc.json5` limit updates to Saturdays and keep PRs unchanged for the rest of the week. Automerges are exempt and land any day: GitHub Actions and the Renovate CLI 3 days after release, `ghcr.io/npawelek/*` patches and digests (the `containers` repo applies the 3 days before building), and `iptv-org/epg` (no age gate). For an urgent update, tick it on the Dependency Dashboard
 - Ticking a PR's rebase box rebuilds it with the newest allowed version. `task gh:merge` resolves conflicts without changing the version
 - Renovate scans for dependency updates across all supported package managers
