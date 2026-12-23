@@ -9,4 +9,5 @@ resources:
   - ./buzz.yaml
   - ./dawarich.yaml
   - ./kept.yaml
+  - ./kept-drill.yaml
   - ./memini.yaml

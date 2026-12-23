@@ -1,0 +1,27 @@
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: kept-drill
+spec:
+  cluster:
+    name: postgres
+  name: kept_drill
+  owner: kept_owner
+  databaseReclaimPolicy: delete
+  extensions:
+    - name: pg_trgm
+      ensure: present
+      schema: public
+    - name: unaccent
+      ensure: present
+      schema: public
+    - name: vector
+      ensure: present
+      schema: public
+      # yamllint disable-line rule:line-length
+      # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/pgvector extractVersion=^(?<version>\d+\.\d+\.\d+)-18-trixie$
+      version: 1.0.0
+  schemas:
+    - name: public
+      owner: kept_owner
