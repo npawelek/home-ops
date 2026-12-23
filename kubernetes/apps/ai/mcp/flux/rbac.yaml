@@ -11,3 +11,31 @@ subjects:
   - kind: ServiceAccount
     name: ${APP}
     namespace: ai
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ${APP}-instance-view
+rules:
+  - apiGroups:
+      - fluxcd.controlplane.io
+    resources:
+      - fluxinstances
+      - fluxreports
+    verbs:
+      - get
+      - list
+      - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ${APP}-instance-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ${APP}-instance-view
+subjects:
+  - kind: ServiceAccount
+    name: ${APP}
+    namespace: ai

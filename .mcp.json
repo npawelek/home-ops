@@ -60,7 +60,8 @@
       "args": [
         "x",
         "--",
-        "ha-mcp"
+        "scripts/mcp-gateway.sh",
+        "home-assistant-write"
       ]
     },
     "memini": {
