@@ -35,8 +35,7 @@ spec:
               RADARR_URL: http://radarr.downloads.svc.cluster.local:7878
               RADARR_REMUX_URL: http://radarr-remux.downloads.svc.cluster.local:7878
               INFERENCE_GATEWAY_URL: https://inference-gateway.${SECRET_DOMAIN}
-              INFERENCE_MODEL: local-chat
-              INFERENCE_CACHE_MODEL: ${PRIMARY_SELF_HOSTED_MODEL}
+              INFERENCE_MODEL: ${PRIMARY_SELF_HOSTED_MODEL}
               http_proxy: ${HTTP_PROXY}
               https_proxy: ${HTTPS_PROXY}
               no_proxy: ${NO_PROXY}

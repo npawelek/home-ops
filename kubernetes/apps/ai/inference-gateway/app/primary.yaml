@@ -1,0 +1,42 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: primary
+spec:
+  parentRefs:
+    - name: inference-gateway
+      namespace: agentgateway-system
+      sectionName: https
+  rules:
+    - name: models
+      matches:
+        - path:
+            type: PathPrefix
+            value: /primary/v1
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /v1
+      backendRefs:
+        - group: agentgateway.dev
+          kind: AgentgatewayBackend
+          name: primary
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: primary
+spec:
+  ai:
+    provider:
+      openai: {}
+      host: local-llm.network.svc.cluster.local
+      port: 80
+  policies:
+    ai:
+      routes:
+        /v1/models: Passthrough
+        /v1/chat/completions: Completions

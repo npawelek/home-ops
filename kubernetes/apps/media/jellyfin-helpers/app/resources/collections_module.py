@@ -97,7 +97,6 @@ class Model:
   def __init__(self, enabled, store):
     self.http = Http(os.environ["INFERENCE_GATEWAY_URL"], {"Authorization": f'Bearer {os.environ["INFERENCE_GATEWAY_KEY"]}'})
     self.name = os.environ["INFERENCE_MODEL"]
-    self.cache_name = os.environ["INFERENCE_CACHE_MODEL"]
     self.enabled = enabled
     self.store = store
     self.calls = self.hits = self.failures = 0
@@ -126,7 +125,7 @@ class Model:
     system = SYSTEM_PROMPT
     if self.examples.get(cat):
       system += "\n\nThe library owner has already answered this question for these movies. Judge other movies the same way:\n" + "\n".join(self.examples[cat])
-    key = f"{cat}:{hashlib.sha256((self.cache_name + system + prompt).encode()).hexdigest()[:16]}"
+    key = f"{cat}:{hashlib.sha256((self.name + system + prompt).encode()).hexdigest()[:16]}"
     cached = self.store.cache_get(key)
     if cached is not None:
       self.hits += 1

@@ -2,7 +2,7 @@
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayModel
 metadata:
-  name: local-chat
+  name: local-model
 spec:
   parentRefs:
     - group: gateway.networking.k8s.io
@@ -10,10 +10,25 @@ spec:
       name: local
       sectionName: models
   match:
-    model: local-chat
+    model: local-model
   provider: OpenAI
   baseURL: http://local-llm.network.svc.cluster.local/v1
   policies:
     transformations:
       - field: model
-        expression: '"${PRIMARY_SELF_HOSTED_MODEL}"'
+        expression: '""'
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayModel
+metadata:
+  name: local-model-primary
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: local
+      sectionName: models
+  match:
+    model: ${PRIMARY_SELF_HOSTED_MODEL}
+  provider: OpenAI
+  baseURL: http://local-llm.network.svc.cluster.local/v1

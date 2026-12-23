@@ -1,18 +1,6 @@
 model:
   default: claude-opus-5-5
   provider: claude-subscription-directsdk-experimental
-fallback_providers:
-  - provider: custom:local
-    model: local-chat
-providers:
-  custom:local:
-    api: https://inference-gateway.${SECRET_DOMAIN}/v1
-    name: local
-    api_key: $${INFERENCE_GATEWAY_KEY}
-    default_model: local-chat
-    models:
-      local-chat:
-        context_length: 131072
 mcp_servers:
   esphome:
     url: https://inference-gateway.${SECRET_DOMAIN}/mcp/esphome-write

@@ -6,4 +6,5 @@ resources:
   - ./modelrouter.yaml
   - ./model-local.yaml
   - ./policy-local.yaml
+  - ./primary.yaml
   - ./secret.sops.yaml
