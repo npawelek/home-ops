@@ -15,6 +15,7 @@ resources:
   - ./externalname/ks.yaml
   - ./nginx/ks.yaml
   - ./ntpd/ks.yaml
+  - ./obs-gateway/ks.yaml
   - ./speedtest/ks.yaml
   - ./echo/ks.yaml
   - ./searxng/ks.yaml
