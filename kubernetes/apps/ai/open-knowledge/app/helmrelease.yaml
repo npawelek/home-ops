@@ -29,7 +29,7 @@ spec:
             image:
               repository: ghcr.io/npawelek/open-knowledge
               # renovate: datasource=docker depName=ghcr.io/npawelek/open-knowledge
-              tag: 0.89.16@sha256:8c17a3d41a2b85b680bd7328b6579e265a368da5d27b617fbf30e51b2f346618
+              tag: 0.89.23@sha256:5a0774fa228cf8a5f57f190e019ccefc75db2beab6e9d43ba9d3138508254287
             env:
               TZ: ${TIMEZONE}
               OK_ALLOW_EXTERNAL: "1"
