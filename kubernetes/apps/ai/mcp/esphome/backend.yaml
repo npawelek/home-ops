@@ -13,6 +13,8 @@ spec:
           path: /api/mcp
           protocol: StreamableHTTP
           policies:
+            http:
+              requestTimeout: 2m
             tls:
               sni: esphome.${SECRET_DOMAIN}
             auth:

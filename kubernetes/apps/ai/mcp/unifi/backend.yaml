@@ -12,6 +12,8 @@ spec:
           port: 3000
           protocol: StreamableHTTP
           policies:
+            http:
+              requestTimeout: 2m
             auth:
               secretRef:
                 name: ${APP}-secret

@@ -12,6 +12,8 @@ spec:
           port: 8080
           protocol: StreamableHTTP
           policies:
+            http:
+              requestTimeout: 2m
             auth:
               secretRef:
                 name: memini-secret
