@@ -88,14 +88,21 @@ spec:
               - secretRef:
                   name: open-webui-secret
             probes:
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: &health
+                    path: /health
+                    port: &port 8080
+                  periodSeconds: 1
+                  timeoutSeconds: 5
+                  failureThreshold: 300
               liveness: &probes
                 enabled: true
                 custom: true
                 spec:
-                  httpGet:
-                    path: /health
-                    port: &port 8080
-                  initialDelaySeconds: 30
+                  httpGet: *health
                   periodSeconds: 10
                   timeoutSeconds: 5
                   failureThreshold: 3
