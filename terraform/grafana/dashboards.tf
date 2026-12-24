@@ -130,6 +130,12 @@ resource "grafana_dashboard" "node_metrics" {
   overwrite   = true
 }
 
+resource "grafana_dashboard" "node_overview" {
+  folder      = grafana_folder.infrastructure.uid
+  config_json = file("${path.module}/dashboards/node-overview.json")
+  overwrite   = true
+}
+
 resource "grafana_dashboard" "xpumd_gpu" {
   folder      = grafana_folder.infrastructure.uid
   config_json = file("${path.module}/dashboards/xpumd-gpu.json")
