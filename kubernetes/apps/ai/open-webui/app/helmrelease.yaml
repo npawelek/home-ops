@@ -62,6 +62,11 @@ spec:
               ENABLE_TAGS_GENERATION: "false"
               RAG_EMBEDDING_ENGINE: openai
               RAG_OPENAI_API_BASE_URL: https://inference-gateway.${SECRET_DOMAIN}/v1
+              RAG_OPENAI_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: open-webui-secret
+                    key: OPENAI_API_KEY
               RAG_EMBEDDING_MODEL: bge-m3
               RAG_EMBEDDING_BATCH_SIZE: "16"
               ENABLE_RAG_HYBRID_SEARCH: "true"
