@@ -106,3 +106,9 @@ spec:
         globalMounts:
           - path: /config/extras/user-scripts/lifecycle
             subPath: lifecycle
+      yt-dlp-config:
+        type: configMap
+        name: pinchflat-yt-dlp-config
+        globalMounts:
+          - path: /etc/yt-dlp/config
+            subPath: config
