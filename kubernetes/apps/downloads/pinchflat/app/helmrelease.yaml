@@ -22,8 +22,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/kieraneglin/pinchflat
-              tag: latest@sha256:01b4f98aabaf3f5fe394213f7a32578c9e84e42080f52e2f8334021a4473b202
+              repository: ghcr.io/thebadfella/pinchflat-ngx
+              tag: 2026.12.1@sha256:173086af1891a95eedc2b3422f3111c633b84a4086b3cdc2795a9be05631afc1
             env:
               TZ: ${TIMEZONE}
               http_proxy: ${HTTP_PROXY}
@@ -45,13 +45,16 @@ spec:
                   timeoutSeconds: 5
                   failureThreshold: 3
               readiness: *probes
-            lifecycle:
-              postStart:
-                exec:
-                  command:
-                    - /bin/sh
-                    - -c
-                    - yt-dlp -U
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthcheck
+                    port: *port
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 30
             securityContext:
               allowPrivilegeEscalation: false
               capabilities:
