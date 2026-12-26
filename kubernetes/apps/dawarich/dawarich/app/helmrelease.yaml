@@ -32,7 +32,7 @@ spec:
           web:
             image: &image
               repository: docker.io/freikin/dawarich
-              tag: 1.25.0@sha256:fdab10079b4cb8f2eacbcf1f929e0b5070d7a2ee9f8e03c1e1465fcc4be2dd85
+              tag: 1.26.1@sha256:a954e5b3a8a47dfe5ddc28cce8a840ae02cdd16ceda399ec0ad26366bfb6d737
             command: ["web-entrypoint.sh"]
             args: ["bin/rails", "server", "-p", "3000", "-b", "::"]
             env: &env
