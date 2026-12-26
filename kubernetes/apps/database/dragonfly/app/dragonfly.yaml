@@ -35,7 +35,7 @@ spec:
   # the pod-template change makes the operator roll replicas, then fail over the master.
   podMetadata:
     annotations:
-      dragonfly.home-ops/acl-revision: "2026-12-22T02:58Z"
+      dragonfly.home-ops/acl-revision: "2026-12-24T13:10Z"
   args:
     - --maxmemory=$(MAX_MEMORY)Mi
     # sidekiq-limit_fetch (dawarich) Lua builds key names at runtime; Redis allows it, Dragonfly
