@@ -22,7 +22,7 @@ spec:
           app:
             image:
               repository: ghcr.io/iptv-org/epg
-              tag: master@sha256:70e59f897a2c11765f6d68a546b22207f51d3ac00c0e1f278a81d715e7795f54
+              tag: master@sha256:5ba11de6bd677a4367aed85db2505f52be9be6ecbee5d025f4e939a9d71def09
             env:
               TZ: ${TIMEZONE}
               HOME: /tmp
