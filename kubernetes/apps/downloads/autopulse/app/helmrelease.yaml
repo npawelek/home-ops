@@ -23,7 +23,7 @@ spec:
           app:
             image:
               repository: ghcr.io/dan-online/autopulse
-              tag: v2.1.0-sqlite@sha256:456bd1f499c0bf02192d1a6d71c3b2002bd3c6d2783288d3cf1924f2b3c58353
+              tag: v2.2.0-sqlite@sha256:85a017843bd6f0b04cc290fd07473e6f011d0a83f9863ce02e769c0ae2d463b9
             env:
               TZ: ${TIMEZONE}
               PUID: "568"

@@ -26,9 +26,10 @@ spec:
               tag: 2026.12.1@sha256:173086af1891a95eedc2b3422f3111c633b84a4086b3cdc2795a9be05631afc1
             env:
               TZ: ${TIMEZONE}
-              http_proxy: ${HTTP_PROXY}
-              https_proxy: ${HTTPS_PROXY}
+              http_proxy: ${OBS_HTTP_PROXY}
+              https_proxy: ${OBS_HTTPS_PROXY}
               no_proxy: ${NO_PROXY}
+              YT_DLP_DOWNLOAD_WORKER_CONCURRENCY: "1"
             envFrom:
               - secretRef:
                   name: pinchflat-autopulse-secrets
