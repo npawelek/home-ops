@@ -9,6 +9,9 @@ configMapGenerator:
   - name: pinchflat-lifecycle-script
     files:
       - files/lifecycle
+  - name: pinchflat-yt-dlp-config
+    files:
+      - config=files/yt-dlp.conf
 generatorOptions:
   disableNameSuffixHash: true
   annotations:
