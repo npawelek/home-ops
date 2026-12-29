@@ -84,6 +84,24 @@
       },
     },
     {
+      description: "Kubernetes: one PR for the current minor's latest patch, one for the next minor; never skip a minor",
+      matchPackageNames: ["ghcr.io/siderolabs/kubelet", "docker.io/alpine/k8s", "alpine/k8s", "kubernetes/kubectl"],
+      separateMinorPatch: true,
+      separateMultipleMinor: true,
+      allowedVersions: "<{{major}}.{{add minor 2}}.0",
+      groupName: "kubernetes",
+      group: {
+        commitMessageTopic: "{{{groupName}}} group",
+      },
+    },
+    {
+      description: "kubernetes/kubectl tags are kubernetes-1.x.y, which Renovate treats as unstable; look versions up in kubernetes/kubernetes",
+      matchManagers: ["mise"],
+      matchPackageNames: ["kubernetes/kubectl"],
+      overrideDatasource: "github-releases",
+      overridePackageName: "kubernetes/kubernetes",
+    },
+    {
       description: "Override Helmfile Dependency Name",
       matchDatasources: ["docker"],
       matchManagers: ["helmfile"],
