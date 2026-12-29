@@ -29,6 +29,7 @@ spec:
               http_proxy: ${OBS_HTTP_PROXY}
               https_proxy: ${OBS_HTTPS_PROXY}
               no_proxy: ${NO_PROXY}
+              YT_DLP_DOWNLOAD_WORKER_CONCURRENCY: "1"
             envFrom:
               - secretRef:
                   name: pinchflat-autopulse-secrets
