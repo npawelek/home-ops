@@ -1,0 +1,11 @@
+---
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: forgejo-ssh
+spec:
+  endpoints:
+    - dnsName: git-ssh.${SECRET_DOMAIN}
+      recordType: A
+      targets:
+        - ${FORGEJO_SSH_LB}

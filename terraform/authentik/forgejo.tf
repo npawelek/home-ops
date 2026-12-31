@@ -12,7 +12,7 @@ resource "authentik_provider_oauth2" "forgejo" {
     {
       matching_mode     = "strict"
       redirect_uri_type = "authorization"
-      url               = "https://forgejo.${var.domain}/user/oauth2/authentik/callback"
+      url               = "https://git.${var.domain}/user/oauth2/authentik/callback"
     }
   ]
   signing_key                = data.authentik_certificate_key_pair.default.id
@@ -32,7 +32,7 @@ resource "authentik_application" "forgejo" {
   group              = "Development"
   protocol_provider  = authentik_provider_oauth2.forgejo.id
   meta_icon          = "https://raw.githubusercontent.com/npawelek/home-ops/main/terraform/authentik/icons/forgejo.svg"
-  meta_launch_url    = "https://forgejo.${var.domain}"
+  meta_launch_url    = "https://git.${var.domain}"
   policy_engine_mode = "any"
 }
 
