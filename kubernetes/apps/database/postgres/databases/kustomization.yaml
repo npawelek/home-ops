@@ -11,3 +11,4 @@ resources:
   - ./kept.yaml
   - ./kept-drill.yaml
   - ./memini.yaml
+  - ./forgejo.yaml

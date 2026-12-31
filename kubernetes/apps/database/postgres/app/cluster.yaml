@@ -216,6 +216,16 @@ spec:
         createrole: false
         replication: false
         bypassrls: false
+      - name: forgejo
+        ensure: present
+        passwordSecret:
+          name: credentials-forgejo
+        login: true
+        createdb: false
+        superuser: false
+        createrole: false
+        replication: false
+        bypassrls: false
 
     services:
       disabledDefaultServices: ["ro", "r"]

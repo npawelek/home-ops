@@ -1,0 +1,98 @@
+---
+name: "Checks"
+
+"on":
+  pull_request:
+    branches: ["main"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Secret scan
+    runs-on: home-ops
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks
+        run: |
+          version="$(yq -p toml -oy '.tools["aqua:gitleaks/gitleaks"]' .mise.toml)"
+          case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; esac
+          file="gitleaks_${version}_linux_${arch}.tar.gz"
+          url="https://github.com/gitleaks/gitleaks/releases/download/v${version}"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "${url}/${file}"
+          curl -fsSL "${url}/gitleaks_${version}_checksums.txt" | grep " ${file}$" | sha256sum -c -
+          tar xzf "${file}" gitleaks
+
+      - name: Scan the PR's commits
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --redact --verbose --no-banner \
+            --log-opts="origin/${{ github.event.repository.default_branch }}..HEAD" .
+
+  flate:
+    name: Flate
+    runs-on: home-ops
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Render offline as the live cluster would; same sources as .mise.toml.
+      - name: Set versions and render env
+        id: versions
+        run: |
+          echo "FLATE_KUBE_VERSION=$(yq '.kubernetesVersion' talos/topf.yaml)" >> "$GITHUB_ENV"
+          echo "FLATE_API_VERSIONS=$(yq -p toml -oy '.env.FLATE_API_VERSIONS' .mise.toml)" >> "$GITHUB_ENV"
+          echo "flate=$(yq -p toml -oy '.tools["github:home-operations/flate"]' .mise.toml)" >> "$GITHUB_OUTPUT"
+          echo "flux-schema=$(yq -p toml -oy '.tools["github:fluxcd/flux-schema"]' .mise.toml)" >> "$GITHUB_OUTPUT"
+          echo "base=$(git merge-base "origin/${{ github.event.repository.default_branch }}" HEAD)" >> "$GITHUB_OUTPUT"
+
+      # Exports FLATE_BASE, so the steps below only cover what the PR changed
+      - name: Setup flate
+        uses: home-operations/flate/action@4e07f351352d235a335e5a1f0a088eab7ec40997 # v0.8.0
+        with:
+          version: ${{ steps.versions.outputs.flate }}
+          base: ${{ steps.versions.outputs.base }}
+
+      # Its setup action needs a GitHub login to verify attestations
+      - name: Install flux-schema
+        run: |
+          version="${{ steps.versions.outputs.flux-schema }}"
+          case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; esac
+          file="flux-schema_${version}_linux_${arch}.tar.gz"
+          url="https://github.com/fluxcd/flux-schema/releases/download/v${version}"
+          mkdir -p "$RUNNER_TEMP/bin" && cd "$RUNNER_TEMP/bin"
+          curl -fsSLO "${url}/${file}"
+          curl -fsSL "${url}/flux-schema_${version}_checksums.txt" | grep " ${file}$" | sha256sum -c -
+          tar xzf "${file}" flux-schema
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Run flate test
+        run: scripts/flate-supply.sh | flate test all --path kubernetes/flux/cluster --supply - --no-progress
+
+      - name: Run flate diff
+        run: |
+          scripts/flate-supply.sh \
+            | flate diff all --path kubernetes/flux/cluster --supply - --no-progress -o github \
+            > "$RUNNER_TEMP/diff.patch"
+          cat "$RUNNER_TEMP/diff.patch"
+
+      # Tokens of PRs from forks are read-only, so those only get the diff in the log above
+      - name: Comment diff
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        continue-on-error: true
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.api_url }}/repos/${{ github.repository }}
+          PR: ${{ github.event.number }}
+        run: scripts/forgejo-diff-comment.sh "$RUNNER_TEMP/diff.patch"
+
+      - name: Run flux-schema validate
+        run: scripts/flux-schema-validate.sh

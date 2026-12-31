@@ -8,6 +8,7 @@ resources:
   - ./credentials-buzz.sops.yaml
   - ./credentials-dawarich.sops.yaml
   - ./credentials-firefly.sops.yaml
+  - ./credentials-forgejo.sops.yaml
   - ./credentials-hass.sops.yaml
   - ./credentials-immich.sops.yaml
   - ./credentials-kept.sops.yaml

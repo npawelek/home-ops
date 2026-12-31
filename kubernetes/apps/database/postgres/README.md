@@ -1,7 +1,7 @@
 # Postgres (Main)
 
 Shared CNPG PostgreSQL 18 cluster for most apps: `hass`, `firefly`, `immich`, `lubelogger`, `buzz`,
-`dawarich`, `kept`, `memini`. Each app has a managed role (`app/cluster.yaml` `spec.managed.roles`, password from
+`dawarich`, `kept`, `memini`, `forgejo`. Each app has a managed role (`app/cluster.yaml` `spec.managed.roles`, password from
 `app/credentials-<app>.sops.yaml`) and a Database CR in `databases/` (see `databases/README.md`).
 Tracearr runs on the separate `timescale` cluster (`../timescale/`).
 
