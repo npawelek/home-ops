@@ -35,8 +35,6 @@ spec:
               env:
                 - name: LOG_LEVEL
                   value: debug
-                - name: RENOVATE_DRY_RUN
-                  value: full
                 - name: RENOVATE_PLATFORM
                   value: forgejo
                 - name: RENOVATE_ENDPOINT

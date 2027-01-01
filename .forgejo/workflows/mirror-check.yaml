@@ -1,0 +1,29 @@
+---
+name: "Mirror check"
+"on":
+  push:
+    branches: ["main"]
+  schedule:
+    - cron: "0 14 * * *"
+enable-email-notifications: true
+jobs:
+  mirror:
+    name: GitHub is in sync
+    runs-on: home-ops
+    steps:
+      - shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.api_url }}/repos/${{ github.repository }}
+          MIRROR: https://github.com/npawelek/home-ops
+        run: |
+          for _ in {1..6}; do
+            forgejo="$(curl -fsS -H "Authorization: token ${TOKEN}" "${API}/branches/main" | jq -r .commit.id)"
+            github="$(git ls-remote "${MIRROR}" refs/heads/main | cut -f1)"
+            echo "Forgejo ${forgejo}, GitHub ${github}"
+            if [ "${forgejo}" = "${github}" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "The mirror to GitHub has stopped, so Flux is not deploying new merges."
+          echo "See the error under Settings > Mirror settings in this repo."
+          exit 1
