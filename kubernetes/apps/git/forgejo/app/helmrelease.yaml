@@ -101,6 +101,8 @@ spec:
         APP_NAME: Forgejo
         server:
           SSH_DOMAIN: git-ssh.${SECRET_DOMAIN}
+          # Holds known_hosts for the GitHub mirror; the default directory does not exist
+          SSH_ROOT_PATH: /data/git/.ssh
         database:
           DB_TYPE: postgres
           HOST: postgres-rw.database.svc.cluster.local:5432
