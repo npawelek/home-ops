@@ -59,7 +59,7 @@ spec:
                 mountPath: /runner
           # The registration token has admin rights on the repo; only this container may mount it
           - name: register
-            image: ghcr.io/catthehacker/ubuntu:runner-24.04@sha256:a26539d6aad0d1af0237ed7dfd9537bd5929259259008bd1ee328141fe62f47d
+            image: ghcr.io/catthehacker/ubuntu:runner-26.04@sha256:0e4121b5dae5a4af1919be8ceacdaca0d03f71d337f877eee831c36c80c02d11
             command: ["bash", "/scripts/register.sh"]
             env:
               - name: FORGEJO_URL
@@ -79,7 +79,7 @@ spec:
                 readOnly: true
         containers:
           - name: runner
-            image: ghcr.io/catthehacker/ubuntu:runner-24.04@sha256:a26539d6aad0d1af0237ed7dfd9537bd5929259259008bd1ee328141fe62f47d
+            image: ghcr.io/catthehacker/ubuntu:runner-26.04@sha256:0e4121b5dae5a4af1919be8ceacdaca0d03f71d337f877eee831c36c80c02d11
             command: ["bash", "/scripts/run.sh"]
             env:
               - name: FORGEJO_URL
