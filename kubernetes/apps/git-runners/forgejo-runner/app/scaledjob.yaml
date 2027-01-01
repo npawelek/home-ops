@@ -8,8 +8,8 @@ spec:
   pollingInterval: 10
   minReplicaCount: 0
   maxReplicaCount: 3
-  successfulJobsHistoryLimit: 1
-  failedJobsHistoryLimit: 3
+  successfulJobsHistoryLimit: 0
+  failedJobsHistoryLimit: 1
   triggers:
     - type: forgejo-runner
       metadata:
