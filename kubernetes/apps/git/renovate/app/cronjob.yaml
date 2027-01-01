@@ -4,7 +4,7 @@ kind: CronJob
 metadata:
   name: renovate
 spec:
-  schedule: "7 * * * *"  # .renovaterc.json5 limits most PRs to Saturday
+  schedule: "7 */3 * * *"  # .renovaterc.json5 limits most PRs to Saturday
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 1
@@ -48,9 +48,6 @@ spec:
                   value: npawelek/home-ops
                 - name: RENOVATE_GIT_AUTHOR
                   value: Renovate <renovate@users.noreply.invalid>
-                # Renovate merges on its next run, after seeing every check pass
-                - name: RENOVATE_PLATFORM_AUTOMERGE
-                  value: "false"
                 - name: RENOVATE_DOCKER_MAX_PAGES
                   value: "10"
                 - name: RENOVATE_REPOSITORY_CACHE

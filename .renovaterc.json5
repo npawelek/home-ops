@@ -234,7 +234,7 @@
       ],
     },
     {
-      description: "Auto-merge GitHub Actions",
+      description: "Auto-merge Forgejo Actions (the github-actions manager also reads .forgejo/workflows)",
       matchManagers: ["github-actions"],
       automerge: true,
       automergeType: "pr",
@@ -342,7 +342,7 @@
     {
       matchManagers: ["github-actions"],
       semanticCommitType: "ci",
-      semanticCommitScope: "github-action",
+      semanticCommitScope: "forgejo-action",
       commitMessageTopic: "action {{depName}}",
     },
     {
@@ -368,6 +368,10 @@
       labels: ["type/patch"],
     },
     {
+      matchUpdateTypes: ["digest"],
+      labels: ["type/digest"],
+    },
+    {
       matchDatasources: ["docker"],
       addLabels: ["renovate/container"],
     },
@@ -377,11 +381,67 @@
     },
     {
       matchManagers: ["github-actions"],
-      addLabels: ["renovate/github-action"],
+      addLabels: ["renovate/forgejo-action"],
     },
     {
       matchDatasources: ["github-releases"],
       addLabels: ["renovate/github-release"],
+    },
+    {
+      matchManagers: ["nix"],
+      addLabels: ["renovate/nix"],
+    },
+    {
+      matchFileNames: ["ansible/**"],
+      addLabels: ["area/ansible"],
+    },
+    {
+      matchFileNames: ["bootstrap/**"],
+      addLabels: ["area/bootstrap"],
+    },
+    {
+      matchFileNames: [".forgejo/**"],
+      addLabels: ["area/git"],
+    },
+    {
+      matchFileNames: [".github/**"],
+      addLabels: ["area/github"],
+    },
+    {
+      matchFileNames: ["ipxe/**"],
+      addLabels: ["area/ipxe"],
+    },
+    {
+      matchFileNames: ["kubernetes/**"],
+      addLabels: ["area/kubernetes"],
+    },
+    {
+      matchFileNames: [".pre-commit-config.yaml", ".fluxschema.yml"],
+      addLabels: ["area/lint"],
+    },
+    {
+      matchFileNames: [".mise.toml", "requirements.txt"],
+      addLabels: ["area/mise"],
+    },
+    {
+      matchFileNames: [".renovaterc.json5"],
+      addLabels: ["area/renovate"],
+    },
+    {
+      matchFileNames: ["scripts/**"],
+      addLabels: ["area/scripts"],
+    },
+    {
+      matchFileNames: ["talos/**"],
+      addLabels: ["area/talos"],
+    },
+    {
+      matchFileNames: [".taskfiles/**", "Taskfile.yaml"],
+      addLabels: ["area/taskfile"],
+    },
+    {
+      matchFileNames: ["terraform/**"],
+      addLabels: ["area/terraform"],
     },
   ],
   customManagers: [
