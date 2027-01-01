@@ -10,6 +10,9 @@ spec:
   interval: 1h
   values:
     deployment:
+      env:
+        - name: TZ
+          value: ${TIMEZONE}
       annotations:
         reloader.stakater.com/auto: "true"
     podSecurityContext:
