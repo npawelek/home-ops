@@ -30,10 +30,13 @@ jobs:
           curl -fsSL "${url}/gitleaks_${version}_checksums.txt" | grep " ${file}$" | sha256sum -c -
           tar xzf "${file}" gitleaks
 
-      - name: Scan the PR's commits
+      - name: Scan the PR's commits and title
+        env:
+          FORGEJO_URL: ${{ github.event.repository.html_url }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          "$RUNNER_TEMP/gitleaks" git --redact --verbose --no-banner \
-            --log-opts="origin/${{ github.event.repository.default_branch }}..HEAD" .
+          PATH="$RUNNER_TEMP:$PATH" scripts/gitleaks-scan.sh \
+            "origin/${{ github.event.repository.default_branch }}"
 
   flate:
     name: Flate

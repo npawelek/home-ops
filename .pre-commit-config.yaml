@@ -40,6 +40,11 @@ repos:
         entry: scripts/check-sops-encrypted.sh
         language: script
         files: \.ya?ml$
+      - id: gitleaks
+        name: Scan for secrets and personal data
+        entry: scripts/gitleaks-scan.sh
+        language: script
+        pass_filenames: false
       - id: renovate-config-validator
         name: Validate Renovate config
         entry: renovate-config-validator --strict
