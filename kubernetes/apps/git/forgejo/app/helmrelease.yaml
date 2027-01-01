@@ -115,6 +115,7 @@ spec:
           PROVIDER: db
         service:
           ALLOW_ONLY_EXTERNAL_REGISTRATION: true
+          ENABLE_NOTIFY_MAIL: true
           DEFAULT_KEEP_EMAIL_PRIVATE: true
           # The default contains the domain, and commits are mirrored to public GitHub
           NO_REPLY_ADDRESS: users.noreply.invalid
