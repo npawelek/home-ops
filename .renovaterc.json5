@@ -75,8 +75,11 @@
       schedule: ["* * * * 6"],
     },
     {
-      description: "Keep talosVersion (talos/topf.yaml) and the talosctl mise pin on one PR — they must match",
+      description: "Talos: one PR for the current minor's latest patch, one for the next minor; never skip a minor. talosVersion (talos/topf.yaml) and the talosctl mise pin must match, so they share each PR",
       matchPackageNames: ["/siderolabs/talos$/"],
+      separateMinorPatch: true,
+      separateMultipleMinor: true,
+      allowedVersions: "<{{major}}.{{add minor 2}}.0",
       groupName: "talos",
       group: {
         commitMessageTopic: "{{{groupName}}} group",
@@ -92,6 +95,18 @@
       group: {
         commitMessageTopic: "{{{groupName}}} group",
       },
+    },
+    {
+      description: "Python kubernetes client: 37.x is for Kubernetes 1.37, so read its major as the minor. Own PRs, same steps as the cluster",
+      matchDatasources: ["pypi"],
+      matchPackageNames: ["kubernetes"],
+      versioning: "regex:^(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)$",
+      separateMinorPatch: true,
+      separateMultipleMinor: true,
+      allowedVersions: "<{{add minor 2}}.0.0",
+      branchTopic: "kubernetes-python-{{#if isPatch}}patch{{else}}1.{{newMinor}}{{/if}}",
+      commitMessageTopic: "Python client for Kubernetes 1.{{newMinor}}",
+      prBodyNotes: ["{{#unless isPatch}}⚠️ Merge after the cluster runs Kubernetes 1.{{newMinor}}.{{/unless}}"],
     },
     {
       description: "kubernetes/kubectl tags are kubernetes-1.x.y, which Renovate treats as unstable; look versions up in kubernetes/kubernetes",
