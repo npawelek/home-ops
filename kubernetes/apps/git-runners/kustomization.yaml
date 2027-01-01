@@ -5,3 +5,4 @@ namespace: git-runners
 
 resources:
   - ./namespace.yaml
+  - ./forgejo-runner/ks.yaml

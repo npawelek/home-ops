@@ -1,0 +1,114 @@
+---
+# yamllint disable rule:line-length
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: forgejo-runner
+spec:
+  pollingInterval: 10
+  minReplicaCount: 0
+  maxReplicaCount: 3
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  triggers:
+    - type: forgejo-runner
+      metadata:
+        address: http://forgejo-http.git.svc.cluster.local:3000
+        owner: npawelek
+        repo: home-ops
+        labels: home-ops
+      authenticationRef:
+        name: forgejo-runner
+  jobTargetRef:
+    backoffLimit: 0
+    # Also ends a pod whose job was cancelled before it started
+    activeDeadlineSeconds: 1800
+    ttlSecondsAfterFinished: 3600
+    template:
+      metadata:
+        labels:
+          app.kubernetes.io/name: forgejo-runner
+      spec:
+        automountServiceAccountToken: false
+        enableServiceLinks: false
+        restartPolicy: Never
+        securityContext:
+          runAsUser: 1001
+          runAsGroup: 1001
+          runAsNonRoot: true
+          fsGroup: 1001
+          seccompProfile:
+            type: RuntimeDefault
+        initContainers:
+          - name: install
+            image: code.forgejo.org/forgejo/runner:13.3.0@sha256:99467ac759767c1e47088d766dc452d70a64cd737b077e9a374cf97927c2f015
+            command: ["cp", "/bin/forgejo-runner", "/runner/forgejo-runner"]
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources: &initResources
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+            volumeMounts:
+              - name: runner
+                mountPath: /runner
+          # The registration token has admin rights on the repo; only this container may mount it
+          - name: register
+            image: &image ghcr.io/catthehacker/ubuntu:runner-24.04@sha256:a26539d6aad0d1af0237ed7dfd9537bd5929259259008bd1ee328141fe62f47d
+            command: ["bash", "/scripts/register.sh"]
+            env:
+              - name: FORGEJO_URL
+                value: &url http://forgejo-http.git.svc.cluster.local:3000
+              - name: FORGEJO_REPO
+                value: npawelek/home-ops
+            securityContext: *securityContext
+            resources: *initResources
+            volumeMounts:
+              - name: registration
+                mountPath: /registration
+                readOnly: true
+              - name: runner
+                mountPath: /runner
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+        containers:
+          - name: runner
+            image: *image
+            command: ["bash", "/scripts/run.sh"]
+            env:
+              - name: FORGEJO_URL
+                value: *url
+              - name: RUNNER_LABEL
+                value: home-ops
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 250m
+                memory: 512Mi
+              limits:
+                memory: 4Gi
+                ephemeral-storage: 10Gi
+            volumeMounts:
+              - name: runner
+                mountPath: /runner
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+        volumes:
+          - name: registration
+            secret:
+              secretName: forgejo-runner-registration
+          - name: runner
+            emptyDir: {}
+          - name: scripts
+            configMap:
+              name: forgejo-runner-scripts
