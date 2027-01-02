@@ -38,6 +38,8 @@ IFS= read -r -d '' DATA <<'EOF' || true
   NIX_NFS_BUILD_EXPORT: /placeholder
   NO_PROXY: localhost,127.0.0.1,.cluster.local
   NTPD_LB: 192.0.2.15
+  OBS_HTTPS_PROXY: http://192.0.2.85:8888
+  OBS_HTTP_PROXY: http://192.0.2.85:8888
   OBS_PROXY_LB: 192.0.2.85
   OCTOPI_ADDR: 192.0.2.16
   OLD_SECRET_DOMAIN: example.net
