@@ -301,11 +301,6 @@
       updateNotScheduled: true,
     },
     {
-      description: "flate 0.8.1+ changed-only mode fails Kustomizations with dependsOn + wait (home-operations/flate#1814); hold until fixed",
-      matchPackageNames: ["home-operations/flate", "github:home-operations/flate"],
-      allowedVersions: "<0.8.1",
-    },
-    {
       description: "firecrawl 2.11.865+ rejects maxAge/storeInCache that firecrawl-py 4.53.2 (Hermes pin) always sends; hold until Hermes bumps the SDK (NousResearch/hermes-agent#162509, firecrawl/firecrawl#6134)",
       matchDatasources: ["docker"],
       matchPackageNames: ["ghcr.io/firecrawl/firecrawl"],

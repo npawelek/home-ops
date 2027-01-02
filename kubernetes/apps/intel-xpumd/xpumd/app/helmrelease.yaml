@@ -8,6 +8,10 @@ spec:
     kind: OCIRepository
     name: xpumd
   interval: 1h
+  install:
+    disableSchemaValidation: true
+  upgrade:
+    disableSchemaValidation: true
   driftDetection:
     ignore:
       # ResourceClaimTemplate spec is immutable; SSA dry-run fails instead of diffing
