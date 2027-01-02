@@ -11,7 +11,7 @@ failed=0
 for file in "$@"; do
   for rx in "${patterns[@]}"; do
     [[ $file =~ $rx ]] || continue
-    if ! sops filestatus "$file" | grep -q '"encrypted":true'; then
+    if [[ $(sops filestatus "$file") != *'"encrypted":true'* ]]; then
       echo "✗ $file matches '$rx' in .sops.yaml but is not encrypted" >&2
       failed=1
     fi

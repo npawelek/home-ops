@@ -19,24 +19,34 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install gitleaks
-        run: |
-          version="$(yq -p toml -oy '.tools["aqua:gitleaks/gitleaks"]' .mise.toml)"
-          case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; esac
-          file="gitleaks_${version}_linux_${arch}.tar.gz"
-          url="https://github.com/gitleaks/gitleaks/releases/download/v${version}"
-          cd "$RUNNER_TEMP"
-          curl -fsSLO "${url}/${file}"
-          curl -fsSL "${url}/gitleaks_${version}_checksums.txt" | grep " ${file}$" | sha256sum -c -
-          tar xzf "${file}" gitleaks
+      - name: Set up tools
+        run: scripts/ci-tools.sh gitleaks
 
       - name: Scan the PR's commits and title
         env:
           FORGEJO_URL: ${{ github.event.repository.html_url }}
           PR_TITLE: ${{ github.event.pull_request.title }}
+        run: scripts/gitleaks-scan.sh "origin/${{ github.event.repository.default_branch }}"
+
+  pre-commit:
+    name: Pre-commit
+    runs-on: home-ops
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up tools
+        run: scripts/ci-tools.sh pre-commit shellcheck sops
+
+      # gitleaks has its own job; the Renovate validator needs all of Renovate installed
+      - name: Run pre-commit on the files the PR changed
+        env:
+          SKIP: gitleaks,renovate-config-validator
         run: |
-          PATH="$RUNNER_TEMP:$PATH" scripts/gitleaks-scan.sh \
-            "origin/${{ github.event.repository.default_branch }}"
+          pre-commit run --show-diff-on-failure --color never \
+            --from-ref "origin/${{ github.event.repository.default_branch }}" --to-ref HEAD
 
   flate:
     name: Flate
@@ -48,34 +58,17 @@ jobs:
           fetch-depth: 0
 
       # Render offline as the live cluster would; same sources as .mise.toml.
+      # With FLATE_BASE set, the steps below only cover what the PR changed.
       - name: Set versions and render env
-        id: versions
         run: |
           echo "FLATE_KUBE_VERSION=$(yq '.kubernetesVersion' talos/topf.yaml)" >> "$GITHUB_ENV"
           echo "FLATE_API_VERSIONS=$(yq -p toml -oy '.env.FLATE_API_VERSIONS' .mise.toml)" >> "$GITHUB_ENV"
-          echo "flate=$(yq -p toml -oy '.tools["github:home-operations/flate"]' .mise.toml)" >> "$GITHUB_OUTPUT"
-          echo "flux-schema=$(yq -p toml -oy '.tools["github:fluxcd/flux-schema"]' .mise.toml)" >> "$GITHUB_OUTPUT"
-          echo "base=$(git merge-base "origin/${{ github.event.repository.default_branch }}" HEAD)" >> "$GITHUB_OUTPUT"
+          base="origin/${{ github.event.repository.default_branch }}"
+          echo "FLATE_BASE=$(git merge-base "$base" HEAD)" >> "$GITHUB_ENV"
+          echo "FLATE_CACHE_DIR=$RUNNER_TEMP/flate" >> "$GITHUB_ENV"
 
-      # Exports FLATE_BASE, so the steps below only cover what the PR changed
-      - name: Setup flate
-        uses: home-operations/flate/action@4e07f351352d235a335e5a1f0a088eab7ec40997 # v0.8.0
-        with:
-          version: ${{ steps.versions.outputs.flate }}
-          base: ${{ steps.versions.outputs.base }}
-
-      # Its setup action needs a GitHub login to verify attestations
-      - name: Install flux-schema
-        run: |
-          version="${{ steps.versions.outputs.flux-schema }}"
-          case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; esac
-          file="flux-schema_${version}_linux_${arch}.tar.gz"
-          url="https://github.com/fluxcd/flux-schema/releases/download/v${version}"
-          mkdir -p "$RUNNER_TEMP/bin" && cd "$RUNNER_TEMP/bin"
-          curl -fsSLO "${url}/${file}"
-          curl -fsSL "${url}/flux-schema_${version}_checksums.txt" | grep " ${file}$" | sha256sum -c -
-          tar xzf "${file}" flux-schema
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Set up tools
+        run: scripts/ci-tools.sh flate flux-schema
 
       - name: Run flate test
         run: scripts/flate-supply.sh | flate test all --path kubernetes/flux/cluster --supply - --no-progress
